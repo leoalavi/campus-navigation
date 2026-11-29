@@ -5,7 +5,8 @@
 #   ./scripts/deploy_web.sh --build    # build only (no deploy)
 #
 # Reads .env (never printed):
-#   SUPABASE_URL, SUPABASE_ANON_KEY  required: release builds have no fallback
+#   SUPABASE_URL, SUPABASE_ANON_KEY  required (or the NEXT_PUBLIC_ names);
+#                                    release builds have no fallback
 #   GOOGLE_MAPS_WEB_API_KEY          optional; falls back to GOOGLE_MAPS_API_KEY.
 #                                    Shipped to every visitor's browser, so it
 #                                    MUST be HTTP-referrer restricted to the
@@ -23,7 +24,9 @@ read_env() {
 }
 
 SUPABASE_URL="$(read_env SUPABASE_URL)"
+SUPABASE_URL="${SUPABASE_URL:-$(read_env NEXT_PUBLIC_SUPABASE_URL)}"
 SUPABASE_ANON_KEY="$(read_env SUPABASE_ANON_KEY)"
+SUPABASE_ANON_KEY="${SUPABASE_ANON_KEY:-$(read_env NEXT_PUBLIC_SUPABASE_ANON_KEY)}"
 WEB_MAPS_KEY="$(read_env GOOGLE_MAPS_WEB_API_KEY)"
 WEB_MAPS_KEY="${WEB_MAPS_KEY:-$(read_env GOOGLE_MAPS_API_KEY)}"
 
