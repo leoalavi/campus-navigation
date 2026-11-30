@@ -22,19 +22,9 @@
 				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
 			</array>
 		</dict>
-		<!-- Email address: Supabase account sign-in. -->
-		<dict>
-			<key>NSPrivacyCollectedDataType</key>
-			<string>NSPrivacyCollectedDataTypeEmailAddress</string>
-			<key>NSPrivacyCollectedDataTypeLinked</key>
-			<true/>
-			<key>NSPrivacyCollectedDataTypeTracking</key>
-			<false/>
-			<key>NSPrivacyCollectedDataTypePurposes</key>
-			<array>
-				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
-			</array>
-		</dict>
+		<!-- No email address or other account data: the app has no accounts
+		     (lib/features/auth was removed; see test/product/brand_independence_test.dart).
+		     The support link opens the user's own mail app. -->
 	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>

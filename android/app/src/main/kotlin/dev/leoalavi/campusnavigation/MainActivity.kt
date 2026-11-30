@@ -1,4 +1,4 @@
-package io.mqnavigation.mq_navigation
+package dev.leoalavi.campusnavigation
 
 import android.content.pm.PackageManager
 import io.flutter.embedding.android.FlutterActivity

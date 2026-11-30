@@ -181,7 +181,7 @@ class _DesktopMapFallbackViewState
         // API key and serves an "API KEY REQUIRED" image instead of a map.
         TileLayer(
           urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-          userAgentPackageName: 'io.mqnavigation.mq_navigation',
+          userAgentPackageName: 'dev.leoalavi.campusnavigation',
           retinaMode: true,
           tileProvider: _tileProvider,
           tileBuilder: isDark ? darkModeTileBuilder : null,

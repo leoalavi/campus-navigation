@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kReleaseMode;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -88,6 +89,8 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   int _versionTapCount = 0;
 
   void _handleVersionTap() {
+    // Developer diagnostics are not shown in store (release) builds.
+    if (kReleaseMode) return;
     _versionTapCount++;
     if (_versionTapCount >= 7) {
       _versionTapCount = 0;
@@ -693,6 +696,29 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                         subtitle: '',
                       ),
                       const _SupportEmailRow(),
+                      if (ProductConfig.isPrivacyPolicyPublished)
+                        _LegalLinkRow(
+                          key: const ValueKey('about-privacy-policy'),
+                          icon: Icons.privacy_tip_outlined,
+                          label: l10n.about_privacyPolicy,
+                          url: ProductConfig.privacyPolicyUrl,
+                        ),
+                      _LegalLinkRow(
+                        key: const ValueKey('about-terms'),
+                        icon: Icons.description_outlined,
+                        label: l10n.about_termsOfUse,
+                        url: ProductConfig.termsUrl,
+                      ),
+                      _LegalLinkRow(
+                        key: const ValueKey('about-licences'),
+                        icon: Icons.article_outlined,
+                        label: l10n.about_openSourceLicences,
+                        onTap: () => showLicensePage(
+                          context: context,
+                          applicationName: 'Campus Navigation',
+                          applicationLegalese: ProductConfig.copyright,
+                        ),
+                      ),
                     ],
                   ),
                   const SizedBox(height: MqSpacing.space6),
@@ -1957,18 +1983,24 @@ class _ToggleRow extends StatelessWidget {
                     ],
                   ),
                 ),
+                // The row above is the accessible control (label + toggled
+                // state + tap), so the switch is hidden from screen readers;
+                // otherwise it would be announced again as an unlabelled
+                // switch with a too-small touch target.
                 SizedBox(
                   width: MqSpacing.minTapTarget,
                   height: MqSpacing.space6,
-                  child: Switch.adaptive(
-                    value: value,
-                    onChanged: onChanged,
-                    activeThumbColor: Colors.white,
-                    activeTrackColor: MqColors.red,
-                    inactiveThumbColor: Colors.white,
-                    inactiveTrackColor: dark
-                        ? Colors.white.withAlpha(26)
-                        : MqColors.red.withAlpha(48),
+                  child: ExcludeSemantics(
+                    child: Switch.adaptive(
+                      value: value,
+                      onChanged: onChanged,
+                      activeThumbColor: Colors.white,
+                      activeTrackColor: MqColors.red,
+                      inactiveThumbColor: Colors.white,
+                      inactiveTrackColor: dark
+                          ? Colors.white.withAlpha(26)
+                          : MqColors.red.withAlpha(48),
+                    ),
                   ),
                 ),
               ],
@@ -2457,6 +2489,97 @@ class _SupportEmailRow extends StatelessWidget {
               const SizedBox(width: MqSpacing.space2),
               Icon(
                 Icons.open_in_new_rounded,
+                size: 18,
+                color: dark
+                    ? Colors.white.withValues(alpha: 0.32)
+                    : MqColors.contentTertiary,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// About row that opens a legal page (privacy policy, terms) in the browser.
+/// Like [_SupportEmailRow], a device that cannot open the link gets a message
+/// with the address instead of a silent failure.
+class _LegalLinkRow extends StatelessWidget {
+  const _LegalLinkRow({
+    super.key,
+    required this.icon,
+    required this.label,
+    this.url,
+    this.onTap,
+  }) : assert(url != null || onTap != null);
+
+  final IconData icon;
+  final String label;
+
+  /// Opened in the browser when [onTap] is not given.
+  final String? url;
+  final VoidCallback? onTap;
+
+  Future<void> _open(BuildContext context) async {
+    final url = this.url!;
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final launched = await launchUrl(
+        Uri.parse(url),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!launched) {
+        messenger.showSnackBar(
+          SnackBar(content: Text(l10n.about_linkUnavailable(url))),
+        );
+      }
+    } catch (_) {
+      messenger.showSnackBar(
+        SnackBar(content: Text(l10n.about_linkUnavailable(url))),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = context.isDarkMode;
+    final activate = onTap ?? () => _open(context);
+    // excludeSemantics hides the child's own nodes (icon, text, gesture), so
+    // the tap action is declared here; without it screen readers could read
+    // the row but not activate it. `link` marks external pages.
+    return Semantics(
+      button: onTap != null,
+      link: onTap == null,
+      label: label,
+      onTap: activate,
+      excludeSemantics: true,
+      child: MqTactileButton(
+        onTap: activate,
+        child: Padding(
+          padding: const EdgeInsetsDirectional.all(MqSpacing.space4),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                size: 22,
+                color: dark ? Colors.white70 : MqColors.contentSecondary,
+              ),
+              const SizedBox(width: MqSpacing.space4),
+              Expanded(
+                child: Text(
+                  label,
+                  style: context.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w500,
+                    color: dark ? Colors.white : MqColors.contentPrimary,
+                  ),
+                ),
+              ),
+              Icon(
+                onTap == null
+                    ? Icons.open_in_new_rounded
+                    : Icons.chevron_right_rounded,
                 size: 18,
                 color: dark
                     ? Colors.white.withValues(alpha: 0.32)

@@ -24,9 +24,29 @@ void main() {
   }
 
   group('no university ownership claims in user-facing strings', () {
-    // Two real-world proper nouns the app legitimately displays: a suburb in a
-    // postal address, and the name of a Metro station.
-    const allowedKeys = {'calendarJsonLdLocationAddress', 'favoriteStopIdHint'};
+    // Real-world proper nouns the app legitimately displays: a suburb in a
+    // postal address, the name of a Metro station, and the independence
+    // disclaimer, which must name the University it is independent of
+    // (founder-approved wording, 2026-11-30; pending written University
+    // confirmation). Its wording is pinned by the test below.
+    const allowedKeys = {
+      'calendarJsonLdLocationAddress',
+      'favoriteStopIdHint',
+      'about_independentNotice',
+    };
+
+    test('the independence disclaimer is a disclaimer, not a claim', () {
+      final en =
+          jsonDecode(
+                File('${repo.path}/lib/app/l10n/app_en.arb').readAsStringSync(),
+              )
+              as Map<String, dynamic>;
+      expect(
+        en['about_independentNotice'],
+        'Campus Navigation is independently developed and is not officially '
+        'affiliated with, endorsed by, or operated by Macquarie University.',
+      );
+    });
 
     test('localisation files carry no university branding', () {
       final offenders = <String>[];

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:timezone/data/latest.dart' as tz;
+import 'package:campus_navigation/app/bootstrap/bundled_licenses.dart';
 import 'package:campus_navigation/core/config/env_config.dart';
 import 'package:campus_navigation/core/error/error_boundary.dart';
 import 'package:campus_navigation/core/logging/app_logger.dart';
@@ -24,6 +25,7 @@ Future<void> bootstrap(Widget Function() appBuilder) async {
   await runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      registerBundledLicenses();
       await GlassShaderCache.ensureLoaded();
       tz.initializeTimeZones();
       installErrorHandlers();

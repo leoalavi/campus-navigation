@@ -5,6 +5,12 @@
 
 **Publication status:** Draft for review before public release. Backend and provider retention practices, including service logs, need a final verification.
 
+**Public policy:** the policy users see is the ecosystem privacy policy at
+`https://www.syllabus-sync.app/privacy#campus-navigation`, linked from
+Settings → About (source: `Syllabus-Sync/lib/legal/privacy-policy.ts`). This
+file is the detailed technical reference behind its Campus Navigation section.
+Keep the two consistent.
+
 Campus Navigation is an independent mobile app for finding your way around a
 university campus. It is not affiliated with, endorsed by, or published by any
 university.

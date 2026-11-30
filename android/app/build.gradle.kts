@@ -103,7 +103,7 @@ val allowDebugSignedRelease =
     (project.findProperty("ALLOW_DEBUG_SIGNED_RELEASE") as String?) == "true"
 
 android {
-    namespace = "io.mqnavigation.mq_navigation"
+    namespace = "dev.leoalavi.campusnavigation"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 
@@ -114,8 +114,9 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "io.mqnavigation.mq_navigation"
+        // Matches the iOS bundle ID. Permanent once uploaded to Google Play:
+        // see docs/store/APP_ID_MIGRATION.md before changing it.
+        applicationId = "dev.leoalavi.campusnavigation"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

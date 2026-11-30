@@ -5,6 +5,7 @@ import 'package:latlong2/latlong.dart' as latlong;
 import 'package:campus_navigation/app/l10n/generated/app_localizations.dart';
 import 'package:campus_navigation/app/theme/mq_colors.dart';
 import 'package:campus_navigation/app/theme/mq_spacing.dart';
+import 'package:campus_navigation/core/config/product_config.dart';
 import 'package:campus_navigation/core/utils/haptics.dart';
 import 'package:campus_navigation/features/map/data/datasources/map_assets_source.dart';
 import 'package:campus_navigation/features/map/data/mappers/campus_projection_impl.dart';
@@ -314,6 +315,11 @@ class _CampusMapViewState extends ConsumerState<CampusMapView> {
                     route: widget.route,
                     routePoints: routePoints,
                   ),
+                  if (ProductConfig.campusMapAttribution.isNotEmpty)
+                    const SimpleAttributionWidget(
+                      key: ValueKey('campus-map-attribution'),
+                      source: Text(ProductConfig.campusMapAttribution),
+                    ),
                 ],
               ),
             );

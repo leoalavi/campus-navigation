@@ -100,6 +100,7 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
         icon: Icons.map_rounded,
         title: l10n.onboardingMapTitle,
         body: l10n.onboardingMapBody,
+        footnote: l10n.about_independentNotice,
       ),
       _OnboardingSlideData(
         icon: Icons.train_rounded,
@@ -202,29 +203,42 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
                             ),
                             child: Row(
                               children: List.generate(slides.length, (index) {
-                                return Semantics(
-                                  label: l10n.onboardingGoToSlide(index + 1),
-                                  button: true,
+                                // Dots are a visual shortcut only. Screen
+                                // readers get the "page X of Y" label above
+                                // plus the labelled Next button and swipe,
+                                // instead of six 8 pt buttons. Vertical
+                                // padding makes each touch area 48 pt tall;
+                                // widths are unchanged so the row still fits
+                                // small phones (WCAG 2.5.8 "equivalent"
+                                // exception: Next and swipe do the same).
+                                return ExcludeSemantics(
                                   child: GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
                                     onTap: () => _goToPage(index),
-                                    child: AnimatedContainer(
-                                      duration: const Duration(
-                                        milliseconds: 200,
-                                      ),
-                                      margin: const EdgeInsetsDirectional.only(
+                                    child: Padding(
+                                      padding: const EdgeInsetsDirectional.only(
                                         end: MqSpacing.space2,
+                                        top: 20,
+                                        bottom: 20,
                                       ),
-                                      height: 8,
-                                      width: _currentIndex == index ? 24 : 8,
-                                      decoration: BoxDecoration(
-                                        color: _currentIndex == index
-                                            ? (isDark
-                                                  ? Colors.white
-                                                  : MqColors.red)
-                                            : Colors.grey.withValues(
-                                                alpha: 0.3,
-                                              ),
-                                        borderRadius: BorderRadius.circular(4),
+                                      child: AnimatedContainer(
+                                        duration: const Duration(
+                                          milliseconds: 200,
+                                        ),
+                                        height: 8,
+                                        width: _currentIndex == index ? 24 : 8,
+                                        decoration: BoxDecoration(
+                                          color: _currentIndex == index
+                                              ? (isDark
+                                                    ? Colors.white
+                                                    : MqColors.red)
+                                              : Colors.grey.withValues(
+                                                  alpha: 0.3,
+                                                ),
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ),

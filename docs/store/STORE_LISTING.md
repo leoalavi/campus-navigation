@@ -11,7 +11,8 @@ no affiliation is implied, and no web version is advertised.
 | Developer / publisher | Leo Alavi and Mohammad Raouf Abedini |
 | Copyright | © 2026 Leo Alavi and Mohammad Raouf Abedini |
 | Support email | leo@leoalavi.dev |
-| Privacy policy URL | *pending* — see `ProductConfig.privacyPolicyUrl` |
+| Privacy policy URL | `https://www.syllabus-sync.app/privacy#campus-navigation` (ecosystem policy, **draft** pending founder and legal review; must be published before submission) |
+| Terms URL | `https://www.syllabus-sync.app/terms` (draft) |
 | Category | Navigation (secondary: Travel) |
 | Platforms | iOS, Android |
 | Price | Free, no in-app purchases, no ads |
@@ -55,9 +56,9 @@ no affiliation is implied, and no web version is advertised.
 > dismiss. Your coordinates are sent to routing or nearby-transport providers
 > when you request those services; the app does not keep a location history.
 >
-> Campus Navigation is an independent app developed by Leo Alavi and Mohammad
-> Raouf Abedini. It is not affiliated with, endorsed by, or published by any
-> university.
+> Campus Navigation is independently developed by Leo Alavi and Mohammad
+> Raouf Abedini and is not officially affiliated with, endorsed by, or operated
+> by any university.
 
 **Keywords (100):**
 `campus,map,navigation,university,wayfinding,directions,walking,360,building,student,indoor`
@@ -86,7 +87,28 @@ no affiliation is implied, and no web version is advertised.
 | Analytics / crash logs | None bundled |
 | Ads | None |
 | Data encrypted in transit | Yes (HTTPS) |
-| Users can request data deletion | Needs a final backend and store-policy review before submission |
+| Users can request data deletion | Not applicable to stored personal data: the app stores no account or location history on our servers. Service logs hold IP addresses briefly for rate limiting (see privacy policy section 4). Support contact for requests: the support email. |
+| Data shared with third parties | Location coordinates are sent to Google (Routes API), OpenRouteService and Transport for NSW **only to fulfil the user's request** (Play: "processed ephemerally", not "shared" for other purposes). Confirm against Play's current definitions at submission. |
+
+## Apple App Privacy ("nutrition label") answers
+
+Checked against the code on 2026-11-30 (`ios/Runner/PrivacyInfo.xcprivacy` matches):
+
+| Data type | Collected? | Linked to user | Tracking | Purpose |
+|---|---|---|---|---|
+| Precise Location | Yes (sent to routing/transport services on request) | No | No | App Functionality |
+| Contact info (email, name, phone) | **No**. No accounts. (The stale email declaration was removed from the privacy manifest on 2026-11-30.) | — | — | — |
+| Identifiers, usage data, diagnostics | **No**. No analytics or crash SDK is bundled. | — | — | — |
+| Photos / camera | No. QR scanning happens on-device. | — | — | — |
+
+If error monitoring (Sentry) is added later, add "Crash Data" and "Other Diagnostic Data" (not linked, App Functionality) and update this table and the privacy manifest.
+
+## Decisions required before the first submission (cannot be changed afterwards)
+
+1. **Android application ID** is now `dev.leoalavi.campusnavigation`, the same as the iOS bundle ID (founder decision, 30 Nov 2026; migration notes in `docs/store/APP_ID_MIGRATION.md`). Both are permanent once uploaded. Deep links (`/open?destination=…`) don't depend on the app ID.
+2. **Store copy and the University's name.** The approved in-app disclaimer names Macquarie University. Store listings currently name no university. Naming one in store metadata can trigger trademark review by Apple and Google. Keep the generic wording unless the University's written guidance says otherwise.
+3. **Copyright line.** The in-app copyright is `© 2026 Syllabus Sync` (`ProductConfig.copyright`); the table above says Leo Alavi and Mohammad Raouf Abedini. Choose one for both.
+4. **The campus map asset** in screenshots, pending University permission (see `commercial-review/`).
 
 ---
 

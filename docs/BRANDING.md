@@ -49,7 +49,7 @@ rename now), **B** (must remain for compatibility) or **C** (support both).
 | Identifier | Value | Class | Reasoning |
 |---|---|---|---|
 | Dart package | `campus_navigation` (was `mq_navigation`; MQ Journey used `mq_journey`) | **A — done** | Renamed when MQ Journey was merged in, so the codebase carries one name. Local-notification payloads still recognise the old `mq_navigation` / `mq_journey` tags so reminders from earlier installs are cleaned up. |
-| Android `applicationId` | `io.mqnavigation.mq_navigation` | **B** | Immutable once published. Changing it orphans every existing install and breaks Play upgrades. Never user-visible. |
+| Android `applicationId` | `dev.leoalavi.campusnavigation` (was `io.mqnavigation.mq_navigation`) | **A — prepared, uncommitted** | Changed before any Play Console registration, to match iOS. Earlier CI or sideloaded APKs install as a separate app and do not upgrade. See `docs/store/APP_ID_MIGRATION.md`. Permanent from the first Play upload. |
 | iOS bundle ID | `dev.leoalavi.campusnavigation` (was `com.pouya.mqnavigation`) | **A — done** | Changed before any App Store Connect record, TestFlight build or device install existed, so nothing was orphaned. From the first submission on it is permanent. |
 | Custom URL scheme | `mqnav://open` | **B** | The live Syllabus Sync handoff. Renaming breaks every link already emitted. |
 | Legacy URL scheme | `io.mqnavigation://` | **B** | Pre-existing auth/"meet here" links still in the wild. |

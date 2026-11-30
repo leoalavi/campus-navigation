@@ -1128,7 +1128,7 @@
   "mapLayers": "Map Layers",
   "mapLayersDesc": "Toggle campus information overlays",
   "mapCategoryLibrary": "Library",
-  "mapOsmFallbackBadge": "OpenStreetMap fallback · add a Maps API key to use Google",
+  "mapOsmFallbackBadge": "© OpenStreetMap contributors",
   "showLayers": "Show Layers",
   "hideLayers": "Hide Layers",
   "overlayParking": "Parking",
@@ -2196,7 +2196,7 @@
     "description": "Footnote on commute onboarding slide crediting TfNSW open data"
   },
   "onboardingPrivacyTitle": "Privacy First",
-  "onboardingPrivacyBody": "No accounts, no tracking. Your location and timetable stay entirely on your device.",
+  "onboardingPrivacyBody": "No accounts and no tracking. Your location is used on your device, and is shared with routing and transport services only when you ask for directions or nearby departures.",
   "onboardingOpenDayTitle": "Open Day Ready",
   "onboardingOpenDayBody": "Discover campus events, track schedule, and get notified for the Open Day.",
   "onboardingSkip": "Skip",
@@ -2451,7 +2451,7 @@
   "@about_developedBy": {
     "description": "Label above the developer credits in Settings → About."
   },
-  "about_independentNotice": "An independent app. Not affiliated with, endorsed by, or published by any university.",
+  "about_independentNotice": "Campus Navigation is independently developed and is not officially affiliated with, endorsed by, or operated by Macquarie University.",
   "@about_independentNotice": {
     "description": "Short neutral disclaimer clarifying the app is independently published."
   },
@@ -2461,6 +2461,27 @@
   },
   "about_contactSupport": "Contact support",
   "about_emailUnavailable": "No email app is available on this device.",
+  "about_privacyPolicy": "Privacy policy",
+  "@about_privacyPolicy": {
+    "description": "Settings → About row that opens the ecosystem privacy policy (Campus Navigation section)."
+  },
+  "about_termsOfUse": "Terms of use",
+  "@about_termsOfUse": {
+    "description": "Settings → About row that opens the ecosystem terms of use."
+  },
+  "about_openSourceLicences": "Open-source licences",
+  "@about_openSourceLicences": {
+    "description": "Settings → About row that opens the list of open-source licences."
+  },
+  "about_linkUnavailable": "Could not open the page. Visit {url} in your browser.",
+  "@about_linkUnavailable": {
+    "description": "Shown when no browser can open a link.",
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
   "scanTab": "Scan",
   "buildingsLoadError": "Couldn't load buildings. Please try again.",
   "@buildingsLoadError": {
@@ -2693,5 +2714,8 @@
   "openDay_programPending": "The session program for this Open Day hasn't been published yet. Sessions will appear here once it's announced.",
   "@openDay_programPending": {
     "description": "Shown where Open Day sessions would appear while the next Open Day date is known but its official session program has not been published."
+  },
+  "@onboardingPrivacyBody": {
+    "description": "Onboarding privacy slide. Must stay accurate to the privacy policy (Syllabus-Sync/lib/legal/privacy-policy.ts, Campus Navigation section)."
   }
 }

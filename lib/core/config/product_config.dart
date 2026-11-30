@@ -47,14 +47,25 @@ abstract final class ProductConfig {
   /// itself has no web app; this points at Syllabus Sync's own site, not us.
   static const String ecosystemUrl = 'https://syllabus-sync.app';
 
-  /// Canonical privacy-policy URL.
-  ///
-  /// `null` until the policy is actually hosted. The UI must degrade to
-  /// showing the bundled policy text rather than opening a URL that 404s, and
-  /// the store listings cannot be submitted until this is set — see
-  /// [isPrivacyPolicyPublished].
-  static const String? privacyPolicyUrl = null;
+  /// Canonical privacy-policy URL: the ecosystem policy hosted on Syllabus
+  /// Sync, opened at its Campus Navigation section. The policy is a DRAFT
+  /// pending founder and legal review (Syllabus-Sync/docs/legal/REVIEW_NOTES.md);
+  /// store listings must not be submitted until it is published.
+  static const String privacyPolicyUrl =
+      'https://www.syllabus-sync.app/privacy#campus-navigation';
 
-  static bool get isPrivacyPolicyPublished =>
-      privacyPolicyUrl != null && privacyPolicyUrl!.isNotEmpty;
+  /// Credit line for the base campus map, shown on the map when set.
+  ///
+  /// The base map is the University's published campus map, so the wording is
+  /// set by the University's written guidance, not by us. Supplied at build
+  /// time (`--dart-define=CAMPUS_MAP_ATTRIBUTION=...`); empty means hidden.
+  /// Provisional wording under review: "Campus map © Macquarie University."
+  static const String campusMapAttribution = String.fromEnvironment(
+    'CAMPUS_MAP_ATTRIBUTION',
+  );
+
+  /// Ecosystem terms of use, hosted on Syllabus Sync.
+  static const String termsUrl = 'https://www.syllabus-sync.app/terms';
+
+  static bool get isPrivacyPolicyPublished => privacyPolicyUrl.isNotEmpty;
 }

@@ -49,7 +49,7 @@ class OfflineMapsService {
 
     final tileLayer = TileLayer(
       urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-      userAgentPackageName: 'io.mqnavigation.mq_navigation',
+      userAgentPackageName: 'dev.leoalavi.campusnavigation',
     );
     final region = RectangleRegion(
       LatLngBounds(
