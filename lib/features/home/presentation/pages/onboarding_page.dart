@@ -8,6 +8,7 @@ import 'package:campus_navigation/app/theme/mq_colors.dart';
 import 'package:campus_navigation/app/theme/mq_spacing.dart';
 import 'package:campus_navigation/shared/widgets/mq_tactile_button.dart';
 import 'package:campus_navigation/features/settings/presentation/controllers/settings_controller.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 
 class _OnboardingSlideData {
   final IconData icon;
@@ -98,8 +99,14 @@ class _OnboardingPageState extends ConsumerState<OnboardingPage> {
     final List<_OnboardingSlideData> slides = [
       _OnboardingSlideData(
         icon: Icons.map_rounded,
-        title: l10n.onboardingMapTitle,
-        body: l10n.onboardingMapBody,
+        // The University campus map is withheld from the private review build,
+        // so the slide must not advertise it there (review audience: English).
+        title: ReviewConfig.universityMapEnabled
+            ? l10n.onboardingMapTitle
+            : ReviewConfig.onboardingMapTitleWithoutCampusMap,
+        body: ReviewConfig.universityMapEnabled
+            ? l10n.onboardingMapBody
+            : ReviewConfig.onboardingMapBodyWithoutCampusMap,
         footnote: l10n.about_independentNotice,
       ),
       _OnboardingSlideData(

@@ -12,6 +12,7 @@ import 'package:campus_navigation/features/settings/presentation/controllers/set
 import 'package:campus_navigation/features/transit/domain/entities/metro_departure.dart';
 import 'package:campus_navigation/features/transit/domain/entities/transit_stop.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 
 typedef TfnswDeparturesFetcher =
     Future<List<MetroDeparture>> Function({
@@ -70,7 +71,10 @@ final tfnswPollIntervalProvider = Provider<Duration>(
 final tfnswMetroProvider = StreamProvider.autoDispose<List<MetroDeparture>>((
   ref,
 ) async* {
-  if (ref.watch(activeShellBranchIndexProvider) != ShellBranchIndex.home) {
+  // Review build without a TfNSW key: no polling of a backend that can't
+  // answer (the home card shows a notice instead).
+  if (!ReviewConfig.liveDeparturesAvailable ||
+      ref.watch(activeShellBranchIndexProvider) != ShellBranchIndex.home) {
     yield const [];
     return;
   }

@@ -41,7 +41,7 @@ Rules:
 
 `assets/photos/`: `10HA.jpg`, `14SCO.jpg`, `17WW.jpg`, `23WW.jpg`, `25WW.jpg`, `29WW.jpg`, `AINS.jpg`, `LOTUS.jpg`, `MQTH.jpg`
 
-**Authorship not yet confirmed.** Leo or Raouf to confirm each was taken by the team. Any photo that wasn't must be replaced or removed before release, with a backup kept. `_placeholder.jpg` is a generated placeholder.
+**Authorship not yet confirmed.** Leo or Raouf to confirm each was taken by the team. Any photo that wasn't must be replaced or removed before release, with a backup kept. `_placeholder.jpg` is **not** a generated placeholder: it is a byte-for-byte copy of the home hero photo (§3) and has the same status. The private review build replaces all of these files with a neutral image (`scripts/build_review_web.sh`).
 
 ## 3. Home hero photo ⏳
 

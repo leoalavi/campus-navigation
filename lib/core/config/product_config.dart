@@ -45,7 +45,12 @@ abstract final class ProductConfig {
 
   /// Where the About → ecosystem row opens when tapped. Campus Navigation
   /// itself has no web app; this points at Syllabus Sync's own site, not us.
-  static const String ecosystemUrl = 'https://syllabus-sync.app';
+  /// The review build points this at review.syllabus-sync.app
+  /// (`--dart-define=ECOSYSTEM_URL=...`).
+  static const String ecosystemUrl = String.fromEnvironment(
+    'ECOSYSTEM_URL',
+    defaultValue: 'https://syllabus-sync.app',
+  );
 
   /// Canonical privacy-policy URL: the ecosystem policy hosted on Syllabus
   /// Sync, opened at its Campus Navigation section. The policy is a DRAFT

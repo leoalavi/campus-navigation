@@ -1,6 +1,13 @@
 /// Edge Function: maps-places
 /// Google Places Autocomplete proxy for the Flutter search fallback.
 /// Returns place suggestions when campus building search yields no strong matches.
+///
+/// 2 Dec 2026: moved from the retired legacy Places Autocomplete endpoint
+/// (maps/api/place/autocomplete, unavailable to new projects and returning no
+/// results) to Places API (New) `places:autocomplete`. The response shape the
+/// app reads ({ suggestions: [{ placeId, description }] }) is unchanged. The
+/// response cache is optional: if `edge_response_cache` is missing or fails,
+/// requests are served without caching instead of failing.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
@@ -31,15 +38,20 @@ function getAdminClient() {
   );
 }
 
+// Rate-limit identity. The first X-Forwarded-For entry and X-Real-IP can be
+// set by the client, so they must not decide the bucket. cf-connecting-ip is
+// written by the Cloudflare edge in front of Supabase; failing that, use the
+// last X-Forwarded-For hop (the one the nearest proxy appended). Same rule as
+// maps-routes.
 function getClientIp(req: Request): string {
-  const forwardedFor = req.headers.get("x-forwarded-for");
-  if (forwardedFor) {
-    return forwardedFor.split(",")[0].trim();
-  }
+  const edgeIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (edgeIp) return edgeIp;
 
-  return req.headers.get("cf-connecting-ip") ??
-    req.headers.get("x-real-ip") ??
-    "unknown";
+  const hops = (req.headers.get("x-forwarded-for") ?? "")
+    .split(",")
+    .map((hop) => hop.trim())
+    .filter((hop) => hop.length > 0);
+  return hops.at(-1) ?? "unknown";
 }
 
 function getAllowedWebOrigins(): string[] {
@@ -117,7 +129,9 @@ async function getCachedResponse(
     .maybeSingle();
 
   if (error) {
-    throw error;
+    // Cache unavailable (e.g. table not created): serve uncached.
+    console.warn("maps-places cache read skipped:", error.message);
+    return null;
   }
 
   return (data?.payload as CachePayload | null) ?? null;
@@ -139,7 +153,7 @@ async function cacheResponse(cacheKey: string, payload: CachePayload) {
   );
 
   if (error) {
-    throw error;
+    console.warn("maps-places cache write skipped:", error.message);
   }
 }
 
@@ -215,23 +229,31 @@ Deno.serve(async (req) => {
       });
     }
 
-    const params = new URLSearchParams({
+    const requestBody: Record<string, unknown> = {
       input: query,
-      key: apiKey,
-      components: "country:au",
-    });
-
+      includedRegionCodes: ["au"],
+      languageCode: "en-AU",
+    };
     if (Number.isFinite(latitude) && Number.isFinite(longitude)) {
-      params.set("location", `${latitude},${longitude}`);
-      params.set("radius", "5000");
+      requestBody.locationBias = {
+        circle: { center: { latitude, longitude }, radius: 5000 },
+      };
     }
 
-    const url =
-      `https://maps.googleapis.com/maps/api/place/autocomplete/json?${params}`;
-
-    const upstream = await fetch(url, {
-      signal: AbortSignal.timeout(10_000),
-    });
+    const upstream = await fetch(
+      "https://places.googleapis.com/v1/places:autocomplete",
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-Goog-Api-Key": apiKey,
+          "X-Goog-FieldMask":
+            "suggestions.placePrediction.placeId,suggestions.placePrediction.text.text",
+        },
+        body: JSON.stringify(requestBody),
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
 
     if (!upstream.ok) {
       return new Response(JSON.stringify({ suggestions: [] }), {
@@ -243,18 +265,18 @@ Deno.serve(async (req) => {
     }
 
     const data = (await upstream.json()) as {
-      predictions?: Array<{
-        place_id?: string;
-        description?: string;
+      suggestions?: Array<{
+        placePrediction?: { placeId?: string; text?: { text?: string } };
       }>;
     };
 
     const payload: CachePayload = {
-      suggestions: (data.predictions ?? [])
-        .filter((p) => p.place_id && p.description)
+      suggestions: (data.suggestions ?? [])
+        .map((s) => s.placePrediction)
+        .filter((p) => p?.placeId && p?.text?.text)
         .map((p) => ({
-          placeId: p.place_id!,
-          description: p.description!,
+          placeId: p!.placeId!,
+          description: p!.text!.text!,
         })),
     };
 

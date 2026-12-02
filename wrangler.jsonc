@@ -18,4 +18,39 @@
   // workers.dev stays off so a deploy can never create a public URL by accident.
   "workers_dev": false,
   "preview_urls": false,
+
+  // ===========================================================================
+  // PRIVATE UNIVERSITY REVIEW WEB BUILD (prepared 1 Dec 2026; not deployed)
+  //   scripts/build_review_web.sh             build into build/web-review + checks
+  //   REVIEW_DEPLOY_APPROVED=yes scripts/build_review_web.sh --deploy
+  //
+  // Not a public web product: Cloudflare Access protects
+  // navigation-review.syllabus-sync.app, and the Worker verifies the Access
+  // JWT on every request before serving any file. No workers.dev, no preview
+  // URLs. Deploying creates the custom domain.
+  // ===========================================================================
+  "env": {
+    "review": {
+      "name": "campus-navigation-review",
+      "main": "cloudflare/review-worker.js",
+      "workers_dev": false,
+      "preview_urls": false,
+      "routes": [{ "pattern": "navigation-review.syllabus-sync.app", "custom_domain": true }],
+      "assets": {
+        "directory": "build/web-review",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "run_worker_first": true,
+      },
+      "vars": {
+        "ACCESS_REQUIRED": "true",
+        "ACCESS_TEAM_DOMAIN": "long-boat-472b.cloudflareaccess.com",
+        "ACCESS_AUD": "317a10ca273e520594826ea759c5ef34612411f381fde09b735f8e79137753a6",
+        // Same-origin proxy to the REVIEW Supabase project, behind Access.
+        // Edge Function calls get the REVIEW_PROXY_SECRET header (Worker
+        // secret); the review functions refuse any request without it.
+        "SUPABASE_PROXY_ORIGIN": "https://hellzfoicjzyibugdfzb.supabase.co",
+      },
+    },
+  },
 }

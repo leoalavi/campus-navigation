@@ -5,6 +5,7 @@ import 'package:campus_navigation/app/l10n/generated/app_localizations.dart';
 import 'package:campus_navigation/app/theme/mq_animations.dart';
 import 'package:campus_navigation/app/theme/mq_colors.dart';
 import 'package:campus_navigation/app/theme/mq_spacing.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 import 'package:campus_navigation/features/map/domain/entities/map_renderer_type.dart';
 
 class MapModeToggle extends StatelessWidget {
@@ -19,6 +20,8 @@ class MapModeToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Only one renderer exists while the University campus map is withheld.
+    if (!ReviewConfig.universityMapEnabled) return const SizedBox.shrink();
     final l10n = AppLocalizations.of(context)!;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 

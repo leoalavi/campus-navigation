@@ -1,0 +1,98 @@
+# App Store and Google Play preparation checklist
+
+**Status:** preparation only. Nothing has been submitted, and no store account, registration or external setting has been changed.
+
+**Blocked:** distribution waits on written Macquarie University confirmation (gate A in `Syllabus-Sync/docs/release-checklist.md`).
+
+| Owner | Meaning |
+|---|---|
+| 🏛 | University |
+| 👤 | Founder |
+| 🔧 | Technical, done locally unless unticked |
+
+## 1. Before anything is uploaded (permanent decisions)
+
+- [x] 🔧 **Android application ID** `dev.leoalavi.campusnavigation`, matching the iOS bundle ID (`APP_ID_MIGRATION.md`).
+- [ ] 👤 **Check for an old Play listing.** Confirm in Play Console that no app exists under `io.mqnavigation.mq_navigation`. If one exists, stop: a Play app's ID can't change.
+- [ ] 👤 **App name** "Campus Navigation". Check availability in both stores; the name is reserved once you create the store record.
+- [ ] 🏛 **University permission** to use the University name, map, crest and building imagery in a distributed app, and any conditions (commercial or non-commercial).
+- [ ] 👤 **Copyright line** (`© 2026 Syllabus Sync` today) and the developer or organisation name shown on both stores.
+
+## 2. Accounts and signing
+
+- [ ] 👤 **Apple Developer Program.** Paid membership; your decision. Then create the App ID `dev.leoalavi.campusnavigation` and a distribution certificate.
+- [ ] 👤 **Google Play Console.** One-off registration fee; your decision.
+  - Create the app with the ID above.
+  - Enrol in **Play App Signing**.
+- [ ] 👤 **Upload key.** Create the Android upload keystore (`ANDROID_RELEASE_SIGNING.md`) and store it and its passwords in your password manager. Never commit them.
+- [ ] 👤 **Maps key.** In Google Cloud, restrict the Android Maps key to `dev.leoalavi.campusnavigation` with both the upload-key and the Play app-signing SHA-1. Until then, the app falls back to OpenStreetMap.
+- [x] 🔧 **Push notifications.** The unused iOS `remote-notification` background mode was removed (founder decision, 1 Dec 2026). Evidence it was unused:
+  - no `aps-environment` entitlement;
+  - `GoogleService-Info.plist` has never existed in the repo;
+  - the background handler registers only after Firebase starts, which can't happen without that file.
+
+  Local reminders don't need the mode. If Firebase push is ever added, restore the mode with the entitlement and update the privacy answers.
+
+## 3. Builds (verified locally, 30 Nov and 1 Dec 2026)
+
+- [x] 🔧 **Android:** App Bundle built, 198.05 MB, unsigned, package `dev.leoalavi.campusnavigation`.
+- [x] 🔧 **iOS:** release build, 169.6 MB, no code signing; minimum iOS 15.0.
+- [x] 🔧 **Quality checks:** 799/799 tests; analyzer and formatter clean; accessibility guideline tests pass.
+- [ ] 🔧 **Size.** At 198 MB the bundle is close to Play's 200 MB download limit. Before upload:
+  - measure the per-device download size in Play's App Bundle Explorer;
+  - if needed, move the 360° panoramas to Play Asset Delivery (on-demand).
+- [ ] 🔧 **Version.** Currently `1.0.0+1`; increase the build number for every upload.
+- [ ] 👤 **Signed builds.** Signed AAB (`flutter build appbundle --release` with the upload key) and an archive signed in Xcode.
+
+## 4. Store listing (drafts in `STORE_LISTING.md`)
+
+- [ ] 👤 **Descriptions.** Review the short and long descriptions. They must use the approved independence wording, and not imply the app is official.
+- [ ] 👤 **Screenshots:**
+  - iPhone 6.7" and 6.5";
+  - Android phone screenshots plus the 1024×500 feature graphic.
+  - None should show the University crest, logos or signage implying affiliation, unless the University permits it.
+- [x] 🔧 **Icons:** 1024×1024 App Store icon and 512×512 Play icon (`docs/store/icons/`).
+- [ ] 👤 **Support URL and email** (`leo@leoalavi.dev`); marketing URL is optional.
+- [ ] 👤 **Ratings and audience.**
+  - Complete the age-rating questionnaires (no user content, no ads, location use).
+  - Play's target-audience form: not designed for children.
+
+## 5. Privacy declarations (answers drafted in `STORE_LISTING.md`)
+
+**Already settled**
+
+- [x] 🔧 **iOS privacy manifest** matches the app: no account email; location is used for app functionality and is not linked to the user.
+- [x] 🔧 **Permissions are minimal:**
+  - Android: internet, fine and coarse location, camera (QR codes), notifications, boot (to reschedule local reminders), vibrate and wake lock (from plugins).
+  - iOS: location when in use, and camera.
+  - There is no background-location permission on either platform. (`DUMP` in the merged manifest belongs to AndroidX `profileinstaller`, protecting its own receiver; it isn't requested.)
+
+**Before submission**
+
+- [ ] 👤 **Privacy policy URL.** `https://www.syllabus-sync.app/privacy#campus-navigation` must be **published** (not draft) first.
+- [ ] 👤 **Apple App Privacy.**
+  - Location: app functionality, not linked to identity, not used for tracking.
+  - Diagnostics: none unless Sentry is added to the app later.
+- [ ] 👤 **Google Play Data Safety.**
+  - Approximate and precise location: collected, shared with the routing and transport providers to provide directions, not stored by us, encrypted in transit, required for directions only.
+  - No account data.
+
+## 6. Pre-submission testing (needs real devices)
+
+See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
+
+- install over old builds;
+- location and arrival detection;
+- QR scanning;
+- legal links in two languages;
+- TalkBack and VoiceOver;
+- download size.
+
+**Then:**
+
+- [ ] 👤 **Test tracks.** Use Play **internal testing** and **TestFlight** for the pilot group before any production release.
+
+## 7. Submission (each needs your explicit approval)
+
+- [ ] 👤 **Google Play:** upload to internal testing, then closed testing, then production.
+- [ ] 👤 **App Store:** TestFlight, then App Review, then release. Choose manual release.

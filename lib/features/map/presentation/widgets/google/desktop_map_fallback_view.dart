@@ -156,10 +156,13 @@ class _DesktopMapFallbackViewState
         // OpenStreetMap's, so say so. Previously the badge only appeared on
         // web, which left desktop (where `google_maps_flutter` has no
         // implementation at all) presenting OSM under a "Google Maps" label.
-        const Positioned(
+        // Lifted above the floating navigation island: with extendBody the
+        // shell reports the island's height as bottom padding. At a fixed
+        // 12 px the ODbL credit sat underneath the island and was hidden.
+        Positioned(
           left: MqSpacing.space3,
-          bottom: MqSpacing.space3,
-          child: _OsmFallbackBadge(),
+          bottom: MqSpacing.space3 + MediaQuery.paddingOf(context).bottom,
+          child: const _OsmFallbackBadge(),
         ),
       ],
     );

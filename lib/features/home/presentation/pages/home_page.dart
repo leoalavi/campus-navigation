@@ -1,6 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:campus_navigation/app/l10n/generated/app_localizations.dart';
@@ -220,7 +221,12 @@ class _MetroCountdownCard extends StatelessWidget {
     };
 
     Widget content;
-    if (!_isConfigured) {
+    if (!ReviewConfig.liveDeparturesAvailable) {
+      content = _ReviewDeparturesNotice(
+        subtitleColor: subtitleColor,
+        titleColor: titleColor,
+      );
+    } else if (!_isConfigured) {
       content = _EmptyState(
         accent: accent,
         subtitleColor: subtitleColor,
@@ -307,6 +313,43 @@ class _MetroCardIconButton extends StatelessWidget {
       iconSize: 20,
       onPressed: onTap,
       tooltip: semanticLabel,
+    );
+  }
+}
+
+/// Private University review build without a TfNSW key: say so plainly
+/// instead of showing an empty or failing departure board.
+class _ReviewDeparturesNotice extends StatelessWidget {
+  const _ReviewDeparturesNotice({
+    required this.subtitleColor,
+    required this.titleColor,
+  });
+
+  final Color subtitleColor;
+  final Color titleColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          l10n.homeNextMetroLabel,
+          style: context.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+            color: titleColor,
+          ),
+        ),
+        const SizedBox(height: MqSpacing.space1),
+        Text(
+          ReviewConfig.liveDeparturesUnavailableNotice,
+          // English-only, like the rest of the review notices.
+          locale: const Locale('en'),
+          style: context.textTheme.bodySmall?.copyWith(color: subtitleColor),
+        ),
+      ],
     );
   }
 }

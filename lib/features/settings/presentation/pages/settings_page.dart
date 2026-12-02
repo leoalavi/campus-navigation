@@ -24,6 +24,7 @@ import 'package:campus_navigation/shared/models/user_preferences.dart';
 import 'package:campus_navigation/shared/widgets/mq_bottom_sheet.dart';
 import 'package:campus_navigation/shared/widgets/mq_input.dart';
 import 'package:campus_navigation/shared/widgets/mq_tactile_button.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 
 /// Dark-mode foreground on Settings (replaces [MqColors.contentPrimaryDark] / alabaster).
 ThemeData _settingsDarkReadableTheme(BuildContext context) {
@@ -321,29 +322,32 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ), // Using experience for map prefs
                   _SettingsCard(
                     children: [
-                      _TapRow(
-                        icon: Icons.map_outlined,
-                        label: l10n.defaultRenderer,
-                        value:
-                            preferences.defaultRenderer ==
-                                MapRendererType.campus
-                            ? l10n.campusRenderer
-                            : l10n.googleRenderer,
-                        semanticLabel: l10n.defaultRenderer,
-                        hapticsEnabled: preferences.hapticsEnabled,
-                        onTap: () => _showPicker<MapRendererType>(
-                          context: context,
-                          title: l10n.defaultRenderer,
-                          current: preferences.defaultRenderer,
-                          items: MapRendererType.values,
-                          labelOf: (v) => v == MapRendererType.campus
+                      // Hidden while the University campus map is withheld
+                      // (review build): Google/OSM is the only renderer.
+                      if (ReviewConfig.universityMapEnabled)
+                        _TapRow(
+                          icon: Icons.map_outlined,
+                          label: l10n.defaultRenderer,
+                          value:
+                              preferences.defaultRenderer ==
+                                  MapRendererType.campus
                               ? l10n.campusRenderer
                               : l10n.googleRenderer,
-                          onSelect: (v) => ref
-                              .read(settingsControllerProvider.notifier)
-                              .updateDefaultRenderer(v),
+                          semanticLabel: l10n.defaultRenderer,
+                          hapticsEnabled: preferences.hapticsEnabled,
+                          onTap: () => _showPicker<MapRendererType>(
+                            context: context,
+                            title: l10n.defaultRenderer,
+                            current: preferences.defaultRenderer,
+                            items: MapRendererType.values,
+                            labelOf: (v) => v == MapRendererType.campus
+                                ? l10n.campusRenderer
+                                : l10n.googleRenderer,
+                            onSelect: (v) => ref
+                                .read(settingsControllerProvider.notifier)
+                                .updateDefaultRenderer(v),
+                          ),
                         ),
-                      ),
                       _TapRow(
                         icon: Icons.directions_walk_outlined,
                         label: l10n.defaultTravelMode,

@@ -7,6 +7,7 @@ import 'package:campus_navigation/features/map/data/datasources/location_source.
 import 'package:campus_navigation/features/map/data/datasources/maps_routes_remote_source.dart';
 import 'package:campus_navigation/features/map/data/repositories/map_repository_impl.dart';
 import 'package:campus_navigation/features/map/domain/entities/building.dart';
+import 'package:campus_navigation/core/config/review_config.dart';
 import 'package:campus_navigation/features/map/domain/entities/map_renderer_type.dart';
 import 'package:campus_navigation/features/map/domain/entities/route_leg.dart';
 import 'package:campus_navigation/features/map/domain/services/building_search.dart';
@@ -267,14 +268,17 @@ class MapController extends AsyncNotifier<MapState> {
       var updatedState = currentMapState;
       var changed = false;
 
-      if (currentMapState.renderer != nextPrefs.defaultRenderer) {
+      final preferredRenderer = ReviewConfig.allowedRenderer(
+        nextPrefs.defaultRenderer,
+      );
+      if (currentMapState.renderer != preferredRenderer) {
         final normalizedTravelMode = _normalizeTravelModeForRenderer(
-          nextPrefs.defaultRenderer,
+          preferredRenderer,
           currentMapState.travelMode,
         );
         _invalidateRouteRequest();
         updatedState = updatedState.copyWith(
-          renderer: nextPrefs.defaultRenderer,
+          renderer: preferredRenderer,
           travelMode: normalizedTravelMode,
           clearRoute: true,
           isLoadingRoute: false,
@@ -352,7 +356,7 @@ class MapController extends AsyncNotifier<MapState> {
     initialLocation ??= _previewLocation(buildings, prefs);
 
     return MapState(
-      renderer: prefs.defaultRenderer,
+      renderer: ReviewConfig.allowedRenderer(prefs.defaultRenderer),
       buildings: buildings,
       searchResults: searchCampusBuildings(
         buildings,
@@ -751,7 +755,10 @@ class MapController extends AsyncNotifier<MapState> {
   /// Clears the existing route because the route polyline points are specific
   /// to the renderer's coordinate system. If a building is selected, it
   /// automatically requests a new route for the new renderer.
-  void setRenderer(MapRendererType renderer) {
+  void setRenderer(MapRendererType requested) {
+    // While the University campus map is withheld, every request for it
+    // falls back to the Google/OpenStreetMap renderer.
+    final renderer = ReviewConfig.allowedRenderer(requested);
     final current = state.value;
     if (current == null || current.renderer == renderer) {
       return;

@@ -18,6 +18,7 @@ import 'package:campus_navigation/features/scan/data/adapters/settings_progress_
 import 'package:campus_navigation/features/scan/providers/scan_providers.dart';
 import 'package:campus_navigation/features/settings/presentation/controllers/settings_controller.dart';
 import 'package:campus_navigation/features/deep_link/deep_link_contract.dart';
+import 'package:campus_navigation/shared/widgets/review_banner.dart';
 
 /// The root Flutter application widget.
 ///
@@ -173,10 +174,13 @@ class _CampusNavigationAppState extends ConsumerState<CampusNavigationApp> {
               }
               return error;
             };
-            return child ??
-                buildFrameworkErrorFallback(
-                  StateError('Application shell failed to build.'),
-                );
+            return ReviewBannerFrame(
+              child:
+                  child ??
+                  buildFrameworkErrorFallback(
+                    StateError('Application shell failed to build.'),
+                  ),
+            );
           },
           onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
           debugShowCheckedModeBanner: false,
