@@ -77,6 +77,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 17
+          cache: gradle
+          cache-dependency-path: |
+            android/**/*.gradle.kts
+            android/gradle.properties
+            android/gradle/wrapper/gradle-wrapper.properties
+            pubspec.lock
+            .github/workflows/ci.yml
 
       - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
         with:
@@ -88,12 +95,35 @@ jobs:
         run: flutter pub get --enforce-lockfile
 
       - name: Build APK
+        shell: bash
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          GOOGLE_MAPS_API_KEY: ${{ secrets.GOOGLE_MAPS_API_KEY }}
         run: |
-          flutter build apk --release \
-            --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL }} \
-            --dart-define=SUPABASE_ANON_KEY=${{ secrets.SUPABASE_ANON_KEY }} \
-            --dart-define=GOOGLE_MAPS_API_KEY=${{ secrets.GOOGLE_MAPS_API_KEY }} \
-            --dart-define=APP_ENV=production
+          build_log="$(mktemp)"
+          trap 'rm -f "$build_log"' EXIT
+
+          # Maven Central can rate-limit shared runners. Give it time to recover.
+          for attempt in 1 2 3; do
+            if flutter build apk --release \
+              --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+              --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" \
+              --dart-define=GOOGLE_MAPS_API_KEY="$GOOGLE_MAPS_API_KEY" \
+              --dart-define=APP_ENV=production 2>&1 | tee "$build_log"; then
+              exit 0
+            else
+              status=$?
+            fi
+
+            if (( attempt == 3 )) || ! grep -q 'https://repo\.maven\.apache\.org/.*status code 429' "$build_log"; then
+              exit "$status"
+            fi
+
+            delay=$((30 * attempt))
+            echo "::warning::Maven Central returned HTTP 429. Retrying in ${delay}s."
+            sleep "$delay"
+          done
 
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
