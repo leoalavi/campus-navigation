@@ -1,5 +1,13 @@
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
 import {
+  ALLOWED_PARAMS,
+  CACHE_MAX_ENTRIES,
+  CACHE_TTL_MS,
+  cacheKeyFor,
+  ResponseCache,
+  STALE_TTL_MS,
+} from "./cache.ts";
+import {
   clientIp,
   hasProjectKey,
   isValidLatLng,
@@ -162,7 +170,7 @@ async function resolveNearestStopId({
   });
   const endpoint =
     `https://api.transport.nsw.gov.au/v1/tp/stop_finder?${params}`;
-  const upstream = await fetch(endpoint, {
+  const upstream = await upstreamFetch(endpoint, {
     headers: {
       Authorization: `apikey ${apiKey}`,
     },
@@ -209,7 +217,7 @@ async function searchStops({
   });
   const endpoint =
     `https://api.transport.nsw.gov.au/v1/tp/stop_finder?${params}`;
-  const upstream = await fetch(endpoint, {
+  const upstream = await upstreamFetch(endpoint, {
     headers: {
       Authorization: `apikey ${apiKey}`,
     },
@@ -287,31 +295,25 @@ function stopMatchesMode(
 
 const PER_IP_PER_MINUTE = 30;
 const PER_NETWORK_PER_MINUTE = 120;
-// TfNSW Open Data allows about 5 requests/second per key; stay below it.
-const GLOBAL_PER_MINUTE = 240;
+const BACKOFF_MS = 30_000;
+let backoffUntil = 0;
+const responseCache = new ResponseCache(CACHE_MAX_ENTRIES);
+const cachedResponse = (key: string, maxAgeMs: number) => responseCache.get(key, maxAgeMs);
+const rememberResponse = (key: string, body: string) => responseCache.set(key, body);
+const normalisedCacheKey = (p: URLSearchParams) => cacheKeyFor(p, normalizeMode);
 
-const CACHE_TTL_MS = 30_000;
-const CACHE_MAX_ENTRIES = 500;
-const responseCache = new Map<string, { body: string; expires: number }>();
-
-function cachedResponse(key: string): string | null {
-  const entry = responseCache.get(key);
-  if (!entry) return null;
-  if (entry.expires < Date.now()) {
-    responseCache.delete(key);
-    return null;
-  }
-  return entry.body;
+function upstreamBackingOff(): boolean {
+  return Date.now() < backoffUntil;
 }
 
-function rememberResponse(key: string, body: string): string {
-  if (responseCache.size >= CACHE_MAX_ENTRIES) {
-    const oldest = responseCache.keys().next().value;
-    if (oldest !== undefined) responseCache.delete(oldest);
-  }
-  responseCache.set(key, { body, expires: Date.now() + CACHE_TTL_MS });
-  return body;
+async function upstreamFetch(url: string, init: RequestInit): Promise<Response> {
+  if (upstreamBackingOff()) throw new Error("upstream backing off");
+  const res = await fetch(url, init);
+  if (res.status === 429) backoffUntil = Date.now() + BACKOFF_MS;
+  return res;
 }
+
+
 
 Deno.serve(async (req) => {
   const allowedOrigins = getAllowedWebOrigins();
@@ -341,24 +343,31 @@ Deno.serve(async (req) => {
     return deny(503, "rate_limit_unavailable");
   }
 
-  // Identical requests within 30 s are answered from memory: they never reach
-  // TfNSW and never count against the global ceiling below.
-  const cacheKey = new URL(req.url).search;
-  const hit = cachedResponse(cacheKey);
+  // Only recognised parameters are accepted; the cache key is built from
+  // their validated, normalised values, so extra or reordered parameters
+  // can't bypass or flush the cache.
+  const reqUrl = new URL(req.url);
+  const unknown = [...reqUrl.searchParams.keys()].filter((k) => !ALLOWED_PARAMS.has(k));
+  if (unknown.length > 0) return deny(400, "unknown_parameter");
+  const cacheKey = normalisedCacheKey(reqUrl.searchParams);
+  const hit = cachedResponse(cacheKey, CACHE_TTL_MS);
   if (hit !== null) {
     return new Response(hit, {
       headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "HIT" },
     });
   }
-  // Global ceiling protecting the shared TfNSW key, checked only after the
-  // per-address and per-network limits passed, so rejected callers can't
-  // consume it.
-  try {
-    const global = await rateLimit("tfnsw:global", GLOBAL_PER_MINUTE, 60_000);
-    if (!global.allowed) return deny(429, "busy", { "Retry-After": String(global.retryAfterSeconds) });
-  } catch (err) {
-    console.error("tfnsw-proxy rate limit unavailable", err);
-    return deny(503, "rate_limit_unavailable");
+  // No self-imposed global bucket (anonymous callers could drain it for
+  // everyone). The shared TfNSW key is protected by the per-address and
+  // per-network limits, the cache, and a circuit breaker that backs off
+  // when TfNSW itself answers 429, serving recent cached results meanwhile.
+  if (upstreamBackingOff()) {
+    const stale = cachedResponse(cacheKey, STALE_TTL_MS);
+    if (stale !== null) {
+      return new Response(stale, {
+        headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "STALE" },
+      });
+    }
+    return deny(503, "upstream_busy", { "Retry-After": "30" });
   }
 
   const isStopSearch = new URL(req.url).searchParams.get("action") ===
@@ -427,7 +436,7 @@ Deno.serve(async (req) => {
     const endpoint =
       `https://api.transport.nsw.gov.au/v1/tp/departure_mon?${params}`;
 
-    const upstream = await fetch(endpoint, {
+    const upstream = await upstreamFetch(endpoint, {
       headers: {
         Authorization: `apikey ${apiKey}`,
       },
