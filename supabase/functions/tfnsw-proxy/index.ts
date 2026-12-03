@@ -7,6 +7,7 @@ import {
   isValidStopId,
   projectKeys,
   rateLimit,
+  subnetKey,
 } from "../_shared/abuse_guard.ts";
 
 type Departure = {
@@ -285,7 +286,7 @@ function stopMatchesMode(
 }
 
 const PER_IP_PER_MINUTE = 30;
-const GLOBAL_PER_MINUTE = 600;
+const PER_NETWORK_PER_MINUTE = 120;
 
 Deno.serve(async (req) => {
   const allowedOrigins = getAllowedWebOrigins();
@@ -303,10 +304,13 @@ Deno.serve(async (req) => {
     });
   if (!hasProjectKey(req, projectKeys())) return deny(401, "unauthorized");
   try {
-    const perIp = await rateLimit(`tfnsw:ip:${clientIp(req)}`, PER_IP_PER_MINUTE, 60_000);
+    // Per address, then per network (/24 or /64). No single global bucket:
+    // one anonymous caller must not be able to lock everyone else out.
+    const ip = clientIp(req);
+    const perIp = await rateLimit(`tfnsw:ip:${ip}`, PER_IP_PER_MINUTE, 60_000);
     if (!perIp.allowed) return deny(429, "rate_limited", { "Retry-After": String(perIp.retryAfterSeconds) });
-    const global = await rateLimit("tfnsw:global", GLOBAL_PER_MINUTE, 60_000);
-    if (!global.allowed) return deny(429, "busy", { "Retry-After": String(global.retryAfterSeconds) });
+    const perNet = await rateLimit(`tfnsw:net:${subnetKey(ip)}`, PER_NETWORK_PER_MINUTE, 60_000);
+    if (!perNet.allowed) return deny(429, "rate_limited", { "Retry-After": String(perNet.retryAfterSeconds) });
   } catch (err) {
     console.error("tfnsw-proxy rate limit unavailable", err);
     return deny(503, "rate_limit_unavailable");

@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertRejects } from "jsr:@std/assert@1";
 import {
-  clientIp, hasProjectKey, isValidLatLng, isValidShortText, isValidStopId,
+  clientIp, hasProjectKey, isIp, isValidLatLng, isValidShortText, isValidStopId, subnetKey,
   projectKeys, rateLimit, type RpcFn,
 } from "./abuse_guard.ts";
 
@@ -56,5 +56,23 @@ Deno.test("clientIp prefers the edge header and never trusts the first forwarded
   const r = (h: Record<string, string>) => new Request("https://x/", { headers: h });
   assertEquals(clientIp(r({ "cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6" })), "1.1.1.1");
   assertEquals(clientIp(r({ "x-forwarded-for": "6.6.6.6, 2.2.2.2" })), "2.2.2.2");
-  assertEquals(clientIp(r({})), "unknown");
+  assertEquals(clientIp(r({})), "invalid");
+});
+
+Deno.test("clientIp collapses malformed values into one shared bucket", () => {
+  const r = (h: Record<string, string>) => new Request("https://x/", { headers: h });
+  assertEquals(clientIp(r({ "cf-connecting-ip": "not-an-ip-" + "x".repeat(200) })), "invalid");
+  assertEquals(clientIp(r({ "cf-connecting-ip": "999.1.1.1" })), "invalid");
+  assertEquals(clientIp(r({ "cf-connecting-ip": "2001:DB8::1" })), "2001:db8::1");
+  assert(isIp("203.0.113.9"));
+  assertFalse(isIp("1:2:3:4:5:6:7:8:9"));
+  assertFalse(isIp("1::2::3"));
+});
+
+Deno.test("subnetKey groups IPv4 by /24 and IPv6 by /64", () => {
+  assertEquals(subnetKey("203.0.113.9"), "203.0.113.0/24");
+  assertEquals(subnetKey("203.0.113.200"), "203.0.113.0/24");
+  assertEquals(subnetKey("2001:db8:abcd:12::1"), "2001:db8:abcd:12::/64");
+  assertEquals(subnetKey("2001:db8:abcd:12:ffff::9"), "2001:db8:abcd:12::/64");
+  assertEquals(subnetKey("invalid"), "invalid");
 });

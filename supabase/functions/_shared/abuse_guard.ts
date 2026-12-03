@@ -20,12 +20,40 @@ type Env = { get(name: string): string | undefined };
 /// Rate-limit identity. cf-connecting-ip is set by the Cloudflare edge in front
 /// of Supabase; failing that, the last X-Forwarded-For hop (the one the nearest
 /// proxy appended). Client-supplied first hops are never trusted.
+/// The value must be a well-formed IP address; anything else (junk meant to
+/// mint fresh buckets) collapses into one shared, strictly limited bucket.
 export function clientIp(req: Request): string {
   const edge = req.headers.get("cf-connecting-ip")?.trim();
-  if (edge) return edge;
   const hops = (req.headers.get("x-forwarded-for") ?? "")
     .split(",").map((h) => h.trim()).filter((h) => h.length > 0);
-  return hops.at(-1) ?? "unknown";
+  const candidate = edge || hops.at(-1) || "";
+  return isIp(candidate) ? candidate.toLowerCase() : "invalid";
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+export function isIp(v: string): boolean {
+  if (v.length === 0 || v.length > 45) return false;
+  if (IPV4.test(v)) return true;
+  // IPv6: hex groups and colons (optionally an embedded IPv4 tail), one "::".
+  if (!/^[0-9a-fA-F:.]+$/.test(v) || !v.includes(":")) return false;
+  if ((v.match(/::/g) ?? []).length > 1) return false;
+  const groups = v.split(":");
+  return groups.length >= 3 && groups.length <= 8 &&
+    groups.every((g) => g === "" || /^[0-9a-fA-F]{1,4}$/.test(g) || IPV4.test(g));
+}
+
+/// Network bucket: IPv4 /24 or IPv6 /64, so one network can't spread load
+/// across many addresses to dodge the per-IP limit.
+export function subnetKey(ip: string): string {
+  if (IPV4.test(ip)) return ip.split(".").slice(0, 3).join(".") + ".0/24";
+  if (ip.includes(":")) {
+    const [head, tail = ""] = ip.split("::");
+    const h = head ? head.split(":") : [];
+    const t = tail ? tail.split(":") : [];
+    const full = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
+    return full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
+  }
+  return ip; // "invalid" stays one shared bucket
 }
 
 /// This project's public client keys: the new publishable keys (injected as
