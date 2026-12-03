@@ -1,6 +1,6 @@
 import { assert, assertEquals, assertFalse, assertRejects } from "jsr:@std/assert@1";
 import {
-  clientIp, hasProjectKey, isIp, isValidLatLng, isValidShortText, isValidStopId, subnetKey,
+  clientIp, hasProjectKey, isIp, isValidLatLng, isValidShortText, isValidStopId, normaliseIp, subnetKey,
   projectKeys, rateLimit, type RpcFn,
 } from "./abuse_guard.ts";
 
@@ -63,7 +63,7 @@ Deno.test("clientIp collapses malformed values into one shared bucket", () => {
   const r = (h: Record<string, string>) => new Request("https://x/", { headers: h });
   assertEquals(clientIp(r({ "cf-connecting-ip": "not-an-ip-" + "x".repeat(200) })), "invalid");
   assertEquals(clientIp(r({ "cf-connecting-ip": "999.1.1.1" })), "invalid");
-  assertEquals(clientIp(r({ "cf-connecting-ip": "2001:DB8::1" })), "2001:db8::1");
+  assertEquals(clientIp(r({ "cf-connecting-ip": "2001:DB8::1" })), "2001:db8:0:0:0:0:0:1");
   assert(isIp("203.0.113.9"));
   assertFalse(isIp("1:2:3:4:5:6:7:8:9"));
   assertFalse(isIp("1::2::3"));
@@ -76,3 +76,30 @@ Deno.test("subnetKey groups IPv4 by /24 and IPv6 by /64", () => {
   assertEquals(subnetKey("2001:db8:abcd:12:ffff::9"), "2001:db8:abcd:12::/64");
   assertEquals(subnetKey("invalid"), "invalid");
 });
+
+Deno.test("IPv4-mapped and compatible IPv6 become plain IPv4 and share its /24", () => {
+  const r = (ip: string) => new Request("https://x/", { headers: { "cf-connecting-ip": ip } });
+  assertEquals(clientIp(r("::ffff:203.0.113.9")), "203.0.113.9");
+  assertEquals(clientIp(r("::ffff:cb00:7109")), "203.0.113.9");
+  assertEquals(clientIp(r("::203.0.113.9")), "203.0.113.9");
+  assertEquals(subnetKey(clientIp(r("::ffff:203.0.113.9"))), "203.0.113.0/24");
+});
+
+Deno.test("special IPv6 addresses get their own bucket, not a shared zero /64", () => {
+  assertEquals(subnetKey(normaliseIpOrThrow("::1")), "special:0:0:0:0:0:0:0:1");
+  assertEquals(subnetKey(normaliseIpOrThrow("fe80::1")), "special:fe80:0:0:0:0:0:0:1");
+  assertFalse(subnetKey(normaliseIpOrThrow("::1")) === subnetKey(normaliseIpOrThrow("::2:1")));
+});
+
+Deno.test("strict IPv6 parsing", () => {
+  assert(isIp("2001:db8:0:0:0:0:0:1"));
+  assertFalse(isIp("2001:db8:0:0:0:0:0"), "7 groups without ::");
+  assertFalse(isIp("1:2:3:4:5:6:7:8::"), "no room for ::");
+  assertFalse(isIp("12345::1"));
+});
+
+function normaliseIpOrThrow(v: string): string {
+  const n = normaliseIp(v);
+  if (n === null) throw new Error(`not an ip: ${v}`);
+  return n;
+}

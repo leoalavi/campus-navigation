@@ -287,6 +287,31 @@ function stopMatchesMode(
 
 const PER_IP_PER_MINUTE = 30;
 const PER_NETWORK_PER_MINUTE = 120;
+// TfNSW Open Data allows about 5 requests/second per key; stay below it.
+const GLOBAL_PER_MINUTE = 240;
+
+const CACHE_TTL_MS = 30_000;
+const CACHE_MAX_ENTRIES = 500;
+const responseCache = new Map<string, { body: string; expires: number }>();
+
+function cachedResponse(key: string): string | null {
+  const entry = responseCache.get(key);
+  if (!entry) return null;
+  if (entry.expires < Date.now()) {
+    responseCache.delete(key);
+    return null;
+  }
+  return entry.body;
+}
+
+function rememberResponse(key: string, body: string): string {
+  if (responseCache.size >= CACHE_MAX_ENTRIES) {
+    const oldest = responseCache.keys().next().value;
+    if (oldest !== undefined) responseCache.delete(oldest);
+  }
+  responseCache.set(key, { body, expires: Date.now() + CACHE_TTL_MS });
+  return body;
+}
 
 Deno.serve(async (req) => {
   const allowedOrigins = getAllowedWebOrigins();
@@ -316,6 +341,26 @@ Deno.serve(async (req) => {
     return deny(503, "rate_limit_unavailable");
   }
 
+  // Identical requests within 30 s are answered from memory: they never reach
+  // TfNSW and never count against the global ceiling below.
+  const cacheKey = new URL(req.url).search;
+  const hit = cachedResponse(cacheKey);
+  if (hit !== null) {
+    return new Response(hit, {
+      headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "HIT" },
+    });
+  }
+  // Global ceiling protecting the shared TfNSW key, checked only after the
+  // per-address and per-network limits passed, so rejected callers can't
+  // consume it.
+  try {
+    const global = await rateLimit("tfnsw:global", GLOBAL_PER_MINUTE, 60_000);
+    if (!global.allowed) return deny(429, "busy", { "Retry-After": String(global.retryAfterSeconds) });
+  } catch (err) {
+    console.error("tfnsw-proxy rate limit unavailable", err);
+    return deny(503, "rate_limit_unavailable");
+  }
+
   const isStopSearch = new URL(req.url).searchParams.get("action") ===
     "stop-search";
 
@@ -330,7 +375,7 @@ Deno.serve(async (req) => {
         mode: normalizeMode(url.searchParams.get("mode")),
         query,
       });
-      return new Response(JSON.stringify(stops), {
+      return new Response(rememberResponse(cacheKey, JSON.stringify(stops)), {
         headers: {
           ...jsonCorsHeaders(req, { allowedOrigins }),
           "Content-Type": "application/json",
@@ -516,7 +561,7 @@ Deno.serve(async (req) => {
         )
     ).slice(0, 3);
 
-    return new Response(JSON.stringify(departures), {
+    return new Response(rememberResponse(cacheKey, JSON.stringify(departures)), {
       headers: {
         ...jsonCorsHeaders(req, { allowedOrigins }),
         "Content-Type": "application/json",

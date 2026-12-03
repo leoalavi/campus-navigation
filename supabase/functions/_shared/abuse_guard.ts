@@ -22,38 +22,76 @@ type Env = { get(name: string): string | undefined };
 /// proxy appended). Client-supplied first hops are never trusted.
 /// The value must be a well-formed IP address; anything else (junk meant to
 /// mint fresh buckets) collapses into one shared, strictly limited bucket.
+/// IPv4-mapped/compatible IPv6 forms are normalised to plain IPv4 first.
 export function clientIp(req: Request): string {
   const edge = req.headers.get("cf-connecting-ip")?.trim();
   const hops = (req.headers.get("x-forwarded-for") ?? "")
     .split(",").map((h) => h.trim()).filter((h) => h.length > 0);
-  const candidate = edge || hops.at(-1) || "";
-  return isIp(candidate) ? candidate.toLowerCase() : "invalid";
+  return normaliseIp(edge || hops.at(-1) || "") ?? "invalid";
 }
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/// Parses an IPv6 address into exactly 8 16-bit groups, or null.
+function ipv6Groups(v: string): number[] | null {
+  if (!/^[0-9a-fA-F:.]+$/.test(v) || !v.includes(":")) return null;
+  const parts = v.split("::");
+  if (parts.length > 2) return null;
+  const expand = (seg: string): number[] | null => {
+    if (seg === "") return [];
+    const out: number[] = [];
+    const items = seg.split(":");
+    for (let i = 0; i < items.length; i++) {
+      const g = items[i];
+      if (i === items.length - 1 && IPV4.test(g)) {
+        const [a, b, c, d] = g.split(".").map(Number);
+        out.push((a << 8) | b, (c << 8) | d);
+      } else if (/^[0-9a-fA-F]{1,4}$/.test(g)) {
+        out.push(parseInt(g, 16));
+      } else return null;
+    }
+    return out;
+  };
+  const head = expand(parts[0]);
+  const tail = parts.length === 2 ? expand(parts[1]) : [];
+  if (!head || !tail) return null;
+  if (parts.length === 1) return head.length === 8 ? head : null;
+  const fill = 8 - head.length - tail.length;
+  return fill >= 1 ? [...head, ...Array(fill).fill(0), ...tail] : null;
+}
+
+/// Canonical form: plain IPv4 (including from ::ffff:a.b.c.d and ::a.b.c.d),
+/// or fully expanded lower-case IPv6; null when not a valid address.
+export function normaliseIp(v: string): string | null {
+  if (v.length === 0 || v.length > 45) return null;
+  if (IPV4.test(v)) return v;
+  const g = ipv6Groups(v);
+  if (!g) return null;
+  const isMapped = g.slice(0, 5).every((x) => x === 0) && g[5] === 0xffff;
+  const isCompat = g.slice(0, 6).every((x) => x === 0) && (g[6] !== 0 || g[7] > 1);
+  if (isMapped || isCompat) {
+    return [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255].join(".");
+  }
+  return g.map((x) => x.toString(16)).join(":");
+}
+
 export function isIp(v: string): boolean {
-  if (v.length === 0 || v.length > 45) return false;
-  if (IPV4.test(v)) return true;
-  // IPv6: hex groups and colons (optionally an embedded IPv4 tail), one "::".
-  if (!/^[0-9a-fA-F:.]+$/.test(v) || !v.includes(":")) return false;
-  if ((v.match(/::/g) ?? []).length > 1) return false;
-  const groups = v.split(":");
-  return groups.length >= 3 && groups.length <= 8 &&
-    groups.every((g) => g === "" || /^[0-9a-fA-F]{1,4}$/.test(g) || IPV4.test(g));
+  return normaliseIp(v) !== null;
 }
 
 /// Network bucket: IPv4 /24 or IPv6 /64, so one network can't spread load
-/// across many addresses to dodge the per-IP limit.
+/// across many addresses to dodge the per-IP limit. Loopback, unspecified,
+/// link-local and other special addresses each get their own exact bucket
+/// rather than being grouped by leading zero groups.
 export function subnetKey(ip: string): string {
   if (IPV4.test(ip)) return ip.split(".").slice(0, 3).join(".") + ".0/24";
-  if (ip.includes(":")) {
-    const [head, tail = ""] = ip.split("::");
-    const h = head ? head.split(":") : [];
-    const t = tail ? tail.split(":") : [];
-    const full = [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill("0"), ...t];
-    return full.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + "::/64";
-  }
-  return ip; // "invalid" stays one shared bucket
+  const g = ipv6Groups(ip);
+  if (!g) return ip; // "invalid" stays one shared bucket
+  const special = g.slice(0, 7).every((x) => x === 0) || // :: and ::1
+    (g[0] & 0xffc0) === 0xfe80 || // link-local
+    (g[0] & 0xff00) === 0xff00; // multicast
+  if (special) return `special:${g.map((x) => x.toString(16)).join(":")}`;
+  return g.slice(0, 4).map((x) => x.toString(16)).join(":") + "::/64";
 }
 
 /// This project's public client keys: the new publishable keys (injected as
