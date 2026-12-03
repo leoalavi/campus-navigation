@@ -4,6 +4,7 @@ import {
   CACHE_MAX_ENTRIES,
   CACHE_TTL_MS,
   cacheKeyFor,
+  roundCoord,
   ResponseCache,
   STALE_TTL_MS,
 } from "./cache.ts";
@@ -295,6 +296,8 @@ function stopMatchesMode(
 
 const PER_IP_PER_MINUTE = 30;
 const PER_NETWORK_PER_MINUTE = 120;
+// TfNSW Open Data allows about 5 requests/second per key; stay below it.
+const UPSTREAM_PER_MINUTE = 240;
 const BACKOFF_MS = 30_000;
 let backoffUntil = 0;
 const responseCache = new ResponseCache(CACHE_MAX_ENTRIES);
@@ -349,6 +352,8 @@ Deno.serve(async (req) => {
   const reqUrl = new URL(req.url);
   const unknown = [...reqUrl.searchParams.keys()].filter((k) => !ALLOWED_PARAMS.has(k));
   if (unknown.length > 0) return deny(400, "unknown_parameter");
+  const rawAction = reqUrl.searchParams.get("action") ?? "";
+  if (rawAction !== "" && rawAction !== "stop-search") return deny(400, "invalid_action");
   const cacheKey = normalisedCacheKey(reqUrl.searchParams);
   const hit = cachedResponse(cacheKey, CACHE_TTL_MS);
   if (hit !== null) {
@@ -360,6 +365,31 @@ Deno.serve(async (req) => {
   // everyone). The shared TfNSW key is protected by the per-address and
   // per-network limits, the cache, and a circuit breaker that backs off
   // when TfNSW itself answers 429, serving recent cached results meanwhile.
+  // Proactive ceiling on upstream calls, below the TfNSW key's quota. Only
+  // cache misses reach this point, and the default-stop feed (the common
+  // request, cached 30 s) is exempt, so callers can't drain it for everyone.
+  // Exempt only the bare default-stop feed: its key varies by mode alone (a
+  // small fixed set), so it can't be used to mint unlimited cache misses.
+  const sp = reqUrl.searchParams;
+  const isDefaultStop = rawAction === "" &&
+    ["stopId", "lat", "lng", "route", "direction", "q"].every((k) => !(sp.get(k) ?? "").trim());
+  if (!isDefaultStop) {
+    try {
+      const upstream = await rateLimit("tfnsw:upstream", UPSTREAM_PER_MINUTE, 60_000);
+      if (!upstream.allowed) {
+        const stale = cachedResponse(cacheKey, STALE_TTL_MS);
+        if (stale !== null) {
+          return new Response(stale, {
+            headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "STALE" },
+          });
+        }
+        return deny(429, "busy", { "Retry-After": String(upstream.retryAfterSeconds) });
+      }
+    } catch (err) {
+      console.error("tfnsw-proxy rate limit unavailable", err);
+      return deny(503, "rate_limit_unavailable");
+    }
+  }
   if (upstreamBackingOff()) {
     const stale = cachedResponse(cacheKey, STALE_TTL_MS);
     if (stale !== null) {
@@ -370,14 +400,13 @@ Deno.serve(async (req) => {
     return deny(503, "upstream_busy", { "Retry-After": "30" });
   }
 
-  const isStopSearch = new URL(req.url).searchParams.get("action") ===
-    "stop-search";
+  const isStopSearch = rawAction === "stop-search";
 
   try {
     const apiKey = getEnvOrThrow("TFNSW_API_KEY");
     const url = new URL(req.url);
     if (isStopSearch) {
-      const query = url.searchParams.get("q") ?? "";
+      const query = (url.searchParams.get("q") ?? "").trim();
       if (!isValidShortText(query)) return deny(400, "invalid_query");
       const stops = await searchStops({
         apiKey,
@@ -406,8 +435,10 @@ Deno.serve(async (req) => {
     // which used to send lookups for 0,0).
     const latRaw = url.searchParams.get("lat");
     const lngRaw = url.searchParams.get("lng");
-    const latitude = Number(latRaw);
-    const longitude = Number(lngRaw);
+    // Rounded exactly as in the cache key (cache.ts), so a cached answer is
+    // always the answer this request would have produced.
+    const latitude = roundCoord(Number(latRaw));
+    const longitude = roundCoord(Number(lngRaw));
     const hasLocation = latRaw !== null && lngRaw !== null && latRaw !== "" && lngRaw !== "";
     if (hasLocation && !isValidLatLng(latitude, longitude)) return deny(400, "invalid_location");
 

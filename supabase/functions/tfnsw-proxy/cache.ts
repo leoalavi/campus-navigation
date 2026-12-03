@@ -9,22 +9,31 @@ export const CACHE_TTL_MS = 30_000; // fresh
 export const STALE_TTL_MS = 10 * 60_000; // served only while TfNSW backs us off
 export const CACHE_MAX_ENTRIES = 500;
 
-/// Cache key from validated, normalised parameters only: order, case,
-/// whitespace and unknown parameters don't change it, and coordinates are
-/// rounded to about 100 m.
+/// Coordinates are snapped to 2 decimal places (about 1 km) for BOTH the
+/// cache key and the nearest-stop lookup.
+export function roundCoord(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+/// Cache key from the same normalised values the handler uses: `action` must
+/// already be "" or "stop-search" (validated before this), `q` is trimmed
+/// but not re-cased (it is sent to TfNSW as is), `route`/`direction` are
+/// trimmed and lower-cased exactly as the handler does, and coordinates are
+/// rounded with roundCoord. Unknown parameters are rejected before this.
 export function cacheKeyFor(
   p: URLSearchParams,
   normalizeMode: (v: string | null) => string,
 ): string {
-  const text = (k: string) => (p.get(k) ?? "").trim().toLowerCase();
+  const lower = (k: string) => (p.get(k) ?? "").trim().toLowerCase();
+  const exact = (k: string) => (p.get(k) ?? "").trim();
   const coord = (k: string) => {
     const raw = p.get(k);
     const n = Number(raw);
-    return raw !== null && raw.trim() !== "" && Number.isFinite(n) ? n.toFixed(3) : "";
+    return raw !== null && raw.trim() !== "" && Number.isFinite(n) ? roundCoord(n).toFixed(2) : "";
   };
   return [
-    text("action"), normalizeMode(p.get("mode")), text("q"), (p.get("stopId") ?? "").trim(),
-    text("route"), text("direction"), coord("lat"), coord("lng"),
+    p.get("action") ?? "", normalizeMode(p.get("mode")), exact("q"), exact("stopId"),
+    lower("route"), lower("direction"), coord("lat"), coord("lng"),
   ].join("|");
 }
 
