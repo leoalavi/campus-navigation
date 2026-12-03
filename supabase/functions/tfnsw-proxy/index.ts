@@ -1,19 +1,15 @@
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
 import {
-  ALLOWED_PARAMS,
   CACHE_MAX_ENTRIES,
   CACHE_TTL_MS,
-  cacheKeyFor,
-  roundCoord,
+  isDefaultStopFeed,
+  parseRequest,
   ResponseCache,
   STALE_TTL_MS,
 } from "./cache.ts";
 import {
   clientIp,
   hasProjectKey,
-  isValidLatLng,
-  isValidShortText,
-  isValidStopId,
   projectKeys,
   rateLimit,
   subnetKey,
@@ -153,10 +149,12 @@ function inferMode(departure: Record<string, unknown>): string {
 }
 
 async function resolveNearestStopId({
+  budget,
   apiKey,
   latitude,
   longitude,
 }: {
+  budget: Budget;
   apiKey: string;
   latitude: number;
   longitude: number;
@@ -172,6 +170,7 @@ async function resolveNearestStopId({
   const endpoint =
     `https://api.transport.nsw.gov.au/v1/tp/stop_finder?${params}`;
   const upstream = await upstreamFetch(endpoint, {
+    budget,
     headers: {
       Authorization: `apikey ${apiKey}`,
     },
@@ -197,10 +196,12 @@ async function resolveNearestStopId({
 }
 
 async function searchStops({
+  budget,
   apiKey,
   mode,
   query,
 }: {
+  budget: Budget;
   apiKey: string;
   mode: "none" | "metro" | "bus" | "train";
   query: string;
@@ -219,6 +220,7 @@ async function searchStops({
   const endpoint =
     `https://api.transport.nsw.gov.au/v1/tp/stop_finder?${params}`;
   const upstream = await upstreamFetch(endpoint, {
+    budget,
     headers: {
       Authorization: `apikey ${apiKey}`,
     },
@@ -298,20 +300,39 @@ const PER_IP_PER_MINUTE = 30;
 const PER_NETWORK_PER_MINUTE = 120;
 // TfNSW Open Data allows about 5 requests/second per key; stay below it.
 const UPSTREAM_PER_MINUTE = 240;
+const MISSES_PER_NETWORK_PER_MINUTE = 20;
 const BACKOFF_MS = 30_000;
 let backoffUntil = 0;
 const responseCache = new ResponseCache(CACHE_MAX_ENTRIES);
 const cachedResponse = (key: string, maxAgeMs: number) => responseCache.get(key, maxAgeMs);
 const rememberResponse = (key: string, body: string) => responseCache.set(key, body);
-const normalisedCacheKey = (p: URLSearchParams) => cacheKeyFor(p, normalizeMode);
 
 function upstreamBackingOff(): boolean {
   return Date.now() < backoffUntil;
 }
 
-async function upstreamFetch(url: string, init: RequestInit): Promise<Response> {
-  if (upstreamBackingOff()) throw new Error("upstream backing off");
-  const res = await fetch(url, init);
+type Budget = { exempt: boolean; network: string };
+class BudgetExceeded extends Error {
+  constructor(readonly retryAfterSeconds: number) { super("upstream budget exceeded"); }
+}
+
+/// Every call to TfNSW is charged here (not per request): first to the
+/// caller's network cache-miss budget, so heavy networks are shed before they
+/// reach the shared ceiling, then to that ceiling, which stays below the TfNSW
+/// key's quota. The bare default-stop feed is exempt.
+async function upstreamFetch(
+  url: string,
+  init: RequestInit & { budget: Budget },
+): Promise<Response> {
+  const { budget, ...fetchInit } = init;
+  if (!budget.exempt) {
+    const net = await rateLimit(`tfnsw:miss:${budget.network}`, MISSES_PER_NETWORK_PER_MINUTE, 60_000);
+    if (!net.allowed) throw new BudgetExceeded(net.retryAfterSeconds);
+    const all = await rateLimit("tfnsw:upstream", UPSTREAM_PER_MINUTE, 60_000);
+    if (!all.allowed) throw new BudgetExceeded(all.retryAfterSeconds);
+  }
+  if (upstreamBackingOff()) throw new BudgetExceeded(30);
+  const res = await fetch(url, fetchInit);
   if (res.status === 429) backoffUntil = Date.now() + BACKOFF_MS;
   return res;
 }
@@ -346,73 +367,34 @@ Deno.serve(async (req) => {
     return deny(503, "rate_limit_unavailable");
   }
 
-  // Only recognised parameters are accepted; the cache key is built from
-  // their validated, normalised values, so extra or reordered parameters
-  // can't bypass or flush the cache.
-  const reqUrl = new URL(req.url);
-  const unknown = [...reqUrl.searchParams.keys()].filter((k) => !ALLOWED_PARAMS.has(k));
-  if (unknown.length > 0) return deny(400, "unknown_parameter");
-  const rawAction = reqUrl.searchParams.get("action") ?? "";
-  if (rawAction !== "" && rawAction !== "stop-search") return deny(400, "invalid_action");
-  const cacheKey = normalisedCacheKey(reqUrl.searchParams);
+  // One parse, shared by the cache key and the handler (cache.ts).
+  const parsed = parseRequest(new URL(req.url).searchParams, normalizeMode);
+  if (!parsed.ok) return deny(400, parsed.error);
+  const { req: q, key: cacheKey } = parsed;
   const hit = cachedResponse(cacheKey, CACHE_TTL_MS);
   if (hit !== null) {
     return new Response(hit, {
       headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "HIT" },
     });
   }
-  // No self-imposed global bucket (anonymous callers could drain it for
-  // everyone). The shared TfNSW key is protected by the per-address and
-  // per-network limits, the cache, and a circuit breaker that backs off
-  // when TfNSW itself answers 429, serving recent cached results meanwhile.
-  // Proactive ceiling on upstream calls, below the TfNSW key's quota. Only
-  // cache misses reach this point, and the default-stop feed (the common
-  // request, cached 30 s) is exempt, so callers can't drain it for everyone.
-  // Exempt only the bare default-stop feed: its key varies by mode alone (a
-  // small fixed set), so it can't be used to mint unlimited cache misses.
-  const sp = reqUrl.searchParams;
-  const isDefaultStop = rawAction === "" &&
-    ["stopId", "lat", "lng", "route", "direction", "q"].every((k) => !(sp.get(k) ?? "").trim());
-  if (!isDefaultStop) {
-    try {
-      const upstream = await rateLimit("tfnsw:upstream", UPSTREAM_PER_MINUTE, 60_000);
-      if (!upstream.allowed) {
-        const stale = cachedResponse(cacheKey, STALE_TTL_MS);
-        if (stale !== null) {
-          return new Response(stale, {
-            headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "STALE" },
-          });
-        }
-        return deny(429, "busy", { "Retry-After": String(upstream.retryAfterSeconds) });
-      }
-    } catch (err) {
-      console.error("tfnsw-proxy rate limit unavailable", err);
-      return deny(503, "rate_limit_unavailable");
-    }
-  }
-  if (upstreamBackingOff()) {
+  const budget: Budget = { exempt: isDefaultStopFeed(q), network: subnetKey(clientIp(req)) };
+  const serveStaleOr = (status: number, error: string, retryAfter: number) => {
     const stale = cachedResponse(cacheKey, STALE_TTL_MS);
     if (stale !== null) {
       return new Response(stale, {
         headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "STALE" },
       });
     }
-    return deny(503, "upstream_busy", { "Retry-After": "30" });
-  }
+    return deny(status, error, { "Retry-After": String(retryAfter) });
+  };
+  if (upstreamBackingOff()) return serveStaleOr(503, "upstream_busy", 30);
 
-  const isStopSearch = rawAction === "stop-search";
+  const isStopSearch = q.action === "stop-search";
 
   try {
     const apiKey = getEnvOrThrow("TFNSW_API_KEY");
-    const url = new URL(req.url);
     if (isStopSearch) {
-      const query = (url.searchParams.get("q") ?? "").trim();
-      if (!isValidShortText(query)) return deny(400, "invalid_query");
-      const stops = await searchStops({
-        apiKey,
-        mode: normalizeMode(url.searchParams.get("mode")),
-        query,
-      });
+      const stops = await searchStops({ budget, apiKey, mode: q.mode as ReturnType<typeof normalizeMode>, query: q.query });
       return new Response(rememberResponse(cacheKey, JSON.stringify(stops)), {
         headers: {
           ...jsonCorsHeaders(req, { allowedOrigins }),
@@ -421,29 +403,12 @@ Deno.serve(async (req) => {
       });
     }
 
-    const commuteMode = normalizeMode(url.searchParams.get("mode"));
-    const favoriteDirection = (url.searchParams.get("direction") ?? "").trim()
-      .toLowerCase();
-    const favoriteRoute = (url.searchParams.get("route") ?? "").trim()
-      .toLowerCase();
-    const preferredStopId = (url.searchParams.get("stopId") ?? "").trim();
-    if (preferredStopId && !isValidStopId(preferredStopId)) return deny(400, "invalid_stop");
-    if (!isValidShortText(favoriteRoute, 40) || !isValidShortText(favoriteDirection, 40)) {
-      return deny(400, "invalid_filter");
-    }
-    // Only use coordinates when both are supplied and valid (Number(null) is 0,
-    // which used to send lookups for 0,0).
-    const latRaw = url.searchParams.get("lat");
-    const lngRaw = url.searchParams.get("lng");
-    // Rounded exactly as in the cache key (cache.ts), so a cached answer is
-    // always the answer this request would have produced.
-    const latitude = roundCoord(Number(latRaw));
-    const longitude = roundCoord(Number(lngRaw));
-    const hasLocation = latRaw !== null && lngRaw !== null && latRaw !== "" && lngRaw !== "";
-    if (hasLocation && !isValidLatLng(latitude, longitude)) return deny(400, "invalid_location");
-
-    const stopIdFromLocation = hasLocation
-      ? await resolveNearestStopId({ apiKey, latitude, longitude })
+    const commuteMode = q.mode as ReturnType<typeof normalizeMode>;
+    const favoriteDirection = q.direction;
+    const favoriteRoute = q.route;
+    const preferredStopId = q.stopId;
+    const stopIdFromLocation = q.location
+      ? await resolveNearestStopId({ budget, apiKey, latitude: q.location.lat, longitude: q.location.lng })
       : null;
     // Default stop: Macquarie University Station (TfNSW id 211310). The old
     // fallback "10101403" returns zero metro departures from departure_mon,
@@ -468,6 +433,7 @@ Deno.serve(async (req) => {
       `https://api.transport.nsw.gov.au/v1/tp/departure_mon?${params}`;
 
     const upstream = await upstreamFetch(endpoint, {
+    budget,
       headers: {
         Authorization: `apikey ${apiKey}`,
       },
@@ -607,7 +573,12 @@ Deno.serve(async (req) => {
         "Content-Type": "application/json",
       },
     });
-  } catch (_error) {
+  } catch (error) {
+    if (error instanceof BudgetExceeded) return serveStaleOr(429, "busy", error.retryAfterSeconds);
+    if (error instanceof Error && /ratelimit|rate limit|SUPABASE/i.test(error.message)) {
+      console.error("tfnsw-proxy rate limit unavailable", error);
+      return deny(503, "rate_limit_unavailable");
+    }
     return new Response(
       JSON.stringify(isStopSearch ? { error: "stop_search_unavailable" } : []),
       {

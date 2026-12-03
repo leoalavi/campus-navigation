@@ -166,4 +166,10 @@ export const isValidLatLng = (lat: number, lng: number) =>
   Number.isFinite(lat) && Number.isFinite(lng) &&
   lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180;
 export const isValidShortText = (v: string, max = 64) =>
-  v.length <= max && !/[\u0000-\u001f]/.test(v);
+  v.length <= max && !hasControlChar(v);
+
+/// True if the string contains a control character (U+0000 to U+001F).
+function hasControlChar(v: string): boolean {
+  for (let i = 0; i < v.length; i++) if (v.charCodeAt(i) < 0x20) return true;
+  return false;
+}
