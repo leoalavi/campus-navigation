@@ -8,6 +8,7 @@ import {
   type User,
 } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
+import { serviceKey } from "../_shared/service_key.ts";
 
 const GOOGLE_ROUTES_URL =
   "https://routes.googleapis.com/directions/v2:computeRoutes";
@@ -120,7 +121,7 @@ function getAllowedWebOrigins(): string[] {
 function getAdminClient() {
   return createClient(
     requireEnv("SUPABASE_URL"),
-    requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+    serviceKey(),
   );
 }
 

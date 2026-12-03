@@ -1,12 +1,13 @@
 /// Edge Function: cleanup-cron
 /// Replaces: /api/security/rate-limit/cleanup
-/// Requires: SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET
+/// Requires: a Supabase server key (SUPABASE_SECRET_KEYS, or legacy SUPABASE_SERVICE_ROLE_KEY), CRON_SECRET
 ///
 /// Scheduled cleanup of expired rate-limit records and stale audit logs.
 /// Intended to be invoked by pg_cron or an external scheduler.
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, handleCors } from "../_shared/cors.ts";
+import { serviceKey } from "../_shared/service_key.ts";
 
 Deno.serve(async (req) => {
   const cors = handleCors(req);
@@ -25,7 +26,7 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(
       Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+      serviceKey(),
     );
 
     const now = new Date().toISOString();

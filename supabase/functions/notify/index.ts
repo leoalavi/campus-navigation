@@ -1,6 +1,6 @@
 /// Edge Function: notify
 /// Replaces: /api/notifications dispatch logic for the Flutter client
-/// Requires: SUPABASE_SERVICE_ROLE_KEY and either FIREBASE_SERVICE_ACCOUNT_JSON or FCM_SERVER_KEY
+/// Requires: a Supabase server key (SUPABASE_SECRET_KEYS, or legacy SUPABASE_SERVICE_ROLE_KEY) and either FIREBASE_SERVICE_ACCOUNT_JSON or FCM_SERVER_KEY
 ///
 /// Stores a notification row and dispatches push notifications to the user's
 /// registered FCM tokens without exposing push credentials to the mobile app.
@@ -10,6 +10,7 @@ import {
   type User,
 } from "https://esm.sh/@supabase/supabase-js@2";
 import { corsHeaders, handleCors } from "../_shared/cors.ts";
+import { serviceKey } from "../_shared/service_key.ts";
 
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
 const GOOGLE_OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -53,7 +54,7 @@ function requireEnv(name: string): string {
 function getAdminClient() {
   return createClient(
     requireEnv("SUPABASE_URL"),
-    requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+    serviceKey(),
   );
 }
 

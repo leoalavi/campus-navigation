@@ -11,6 +11,7 @@
 
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
+import { serviceKey } from "../_shared/service_key.ts";
 
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX_REQUESTS = 30;
@@ -34,7 +35,7 @@ function requireEnv(name: string): string {
 function getAdminClient() {
   return createClient(
     requireEnv("SUPABASE_URL"),
-    requireEnv("SUPABASE_SERVICE_ROLE_KEY"),
+    serviceKey(),
   );
 }
 
