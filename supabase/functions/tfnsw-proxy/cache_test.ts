@@ -46,7 +46,7 @@ Deno.test("non-canonical or mismatched parameters are rejected", () => {
   assertEquals(error("route=" + "x".repeat(41)), "invalid_text");
 });
 
-Deno.test("only the bare default-stop feed is budget-exempt", () => {
+Deno.test("only the bare default-stop feed uses the default pool", () => {
   const exempt = (qs: string) => {
     const r = parse(qs);
     return r.ok && isDefaultStopFeed(r.req);

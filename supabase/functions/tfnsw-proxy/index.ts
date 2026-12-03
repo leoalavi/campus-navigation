@@ -298,8 +298,10 @@ function stopMatchesMode(
 
 const PER_IP_PER_MINUTE = 30;
 const PER_NETWORK_PER_MINUTE = 120;
-// TfNSW Open Data allows about 5 requests/second per key; stay below it.
-const UPSTREAM_PER_MINUTE = 240;
+// TfNSW Open Data allows about 5 requests/second (300/minute) per key. The
+// two pools together stay below it: 180 + 60 = 240/minute.
+const UPSTREAM_PER_MINUTE = 180;
+const DEFAULT_FEED_PER_MINUTE = 60;
 const MISSES_PER_NETWORK_PER_MINUTE = 20;
 const BACKOFF_MS = 30_000;
 let backoffUntil = 0;
@@ -311,7 +313,7 @@ function upstreamBackingOff(): boolean {
   return Date.now() < backoffUntil;
 }
 
-type Budget = { exempt: boolean; network: string };
+type Budget = { defaultFeed: boolean; network: string };
 class BudgetExceeded extends Error {
   constructor(readonly retryAfterSeconds: number) { super("upstream budget exceeded"); }
 }
@@ -319,18 +321,22 @@ class BudgetExceeded extends Error {
 /// Every call to TfNSW is charged here (not per request): first to the
 /// caller's network cache-miss budget, so heavy networks are shed before they
 /// reach the shared ceiling, then to that ceiling, which stays below the TfNSW
-/// key's quota. The bare default-stop feed is exempt.
+/// key's quota (see the two pools below).
 async function upstreamFetch(
   url: string,
   init: RequestInit & { budget: Budget },
 ): Promise<Response> {
   const { budget, ...fetchInit } = init;
-  if (!budget.exempt) {
-    const net = await rateLimit(`tfnsw:miss:${budget.network}`, MISSES_PER_NETWORK_PER_MINUTE, 60_000);
-    if (!net.allowed) throw new BudgetExceeded(net.retryAfterSeconds);
-    const all = await rateLimit("tfnsw:upstream", UPSTREAM_PER_MINUTE, 60_000);
-    if (!all.allowed) throw new BudgetExceeded(all.retryAfterSeconds);
-  }
+  // Every call is charged, with no exemptions: the in-memory cache is per
+  // function instance, so cold instances miss and an exemption could be
+  // used to reach TfNSW unmetered. The default-stop feed draws from its own
+  // small pool so it can't be starved by, or starve, other requests.
+  const net = await rateLimit(`tfnsw:miss:${budget.network}`, MISSES_PER_NETWORK_PER_MINUTE, 60_000);
+  if (!net.allowed) throw new BudgetExceeded(net.retryAfterSeconds);
+  const pool = budget.defaultFeed
+    ? await rateLimit("tfnsw:upstream:default", DEFAULT_FEED_PER_MINUTE, 60_000)
+    : await rateLimit("tfnsw:upstream", UPSTREAM_PER_MINUTE, 60_000);
+  if (!pool.allowed) throw new BudgetExceeded(pool.retryAfterSeconds);
   if (upstreamBackingOff()) throw new BudgetExceeded(30);
   const res = await fetch(url, fetchInit);
   if (res.status === 429) backoffUntil = Date.now() + BACKOFF_MS;
@@ -377,7 +383,7 @@ Deno.serve(async (req) => {
       headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", "X-Cache": "HIT" },
     });
   }
-  const budget: Budget = { exempt: isDefaultStopFeed(q), network: subnetKey(clientIp(req)) };
+  const budget: Budget = { defaultFeed: isDefaultStopFeed(q), network: subnetKey(clientIp(req)) };
   const serveStaleOr = (status: number, error: string, retryAfter: number) => {
     const stale = cachedResponse(cacheKey, STALE_TTL_MS);
     if (stale !== null) {

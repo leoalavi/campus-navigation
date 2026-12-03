@@ -52,10 +52,10 @@ Deno.test("validators", () => {
   assertFalse(isValidShortText("bad\u0000"));
 });
 
-Deno.test("clientIp prefers the edge header and never trusts the first forwarded hop", () => {
+Deno.test("clientIp trusts only cf-connecting-ip, never X-Forwarded-For", () => {
   const r = (h: Record<string, string>) => new Request("https://x/", { headers: h });
   assertEquals(clientIp(r({ "cf-connecting-ip": "1.1.1.1", "x-forwarded-for": "6.6.6.6" })), "1.1.1.1");
-  assertEquals(clientIp(r({ "x-forwarded-for": "6.6.6.6, 2.2.2.2" })), "2.2.2.2");
+  assertEquals(clientIp(r({ "x-forwarded-for": "6.6.6.6, 2.2.2.2" })), "invalid", "XFF is ignored");
   assertEquals(clientIp(r({})), "invalid");
 });
 

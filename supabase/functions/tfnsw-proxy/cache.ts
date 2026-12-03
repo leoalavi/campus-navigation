@@ -69,6 +69,7 @@ export function parseRequest(
 }
 
 /// The bare default-stop feed: its key varies only by mode (a small fixed set).
+/// It is charged to its own upstream pool (index.ts), never exempt.
 export function isDefaultStopFeed(r: ParsedRequest): boolean {
   return r.action === "" && !r.stopId && !r.location && !r.route && !r.direction;
 }

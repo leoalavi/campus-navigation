@@ -17,17 +17,17 @@ import { serviceKey } from "./service_key.ts";
 
 type Env = { get(name: string): string | undefined };
 
-/// Rate-limit identity. cf-connecting-ip is set by the Cloudflare edge in front
-/// of Supabase; failing that, the last X-Forwarded-For hop (the one the nearest
-/// proxy appended). Client-supplied first hops are never trusted.
+/// Rate-limit identity (see clientIp).
 /// The value must be a well-formed IP address; anything else (junk meant to
 /// mint fresh buckets) collapses into one shared, strictly limited bucket.
 /// IPv4-mapped/compatible IPv6 forms are normalised to plain IPv4 first.
 export function clientIp(req: Request): string {
-  const edge = req.headers.get("cf-connecting-ip")?.trim();
-  const hops = (req.headers.get("x-forwarded-for") ?? "")
-    .split(",").map((h) => h.trim()).filter((h) => h.length > 0);
-  return normaliseIp(edge || hops.at(-1) || "") ?? "invalid";
+  // Only cf-connecting-ip is trusted: Supabase's function endpoints sit behind
+  // Cloudflare, which sets this header itself and overwrites any client value.
+  // X-Forwarded-For is NOT used: its hops pass through Supabase's own proxies,
+  // so neither end of it is a reliable client identity. Without the header,
+  // every such request shares one strictly limited bucket.
+  return normaliseIp(req.headers.get("cf-connecting-ip")?.trim() ?? "") ?? "invalid";
 }
 
 const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
