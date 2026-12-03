@@ -1,4 +1,13 @@
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
+import {
+  clientIp,
+  hasProjectKey,
+  isValidLatLng,
+  isValidShortText,
+  isValidStopId,
+  projectKeys,
+  rateLimit,
+} from "../_shared/abuse_guard.ts";
 
 type Departure = {
   destination: string;
@@ -275,11 +284,32 @@ function stopMatchesMode(
   );
 }
 
+const PER_IP_PER_MINUTE = 30;
+const GLOBAL_PER_MINUTE = 600;
+
 Deno.serve(async (req) => {
   const allowedOrigins = getAllowedWebOrigins();
   const cors = handleCors(req, { allowedOrigins });
   if (cors) {
     return cors;
+  }
+
+  // Abuse protection (holds with verify_jwt = false): project key, per-IP
+  // and global rate limits that fail closed, then strict input validation.
+  const deny = (status: number, error: string, extra: Record<string, string> = {}) =>
+    new Response(JSON.stringify({ error }), {
+      status,
+      headers: { ...jsonCorsHeaders(req, { allowedOrigins }), "Content-Type": "application/json", ...extra },
+    });
+  if (!hasProjectKey(req, projectKeys())) return deny(401, "unauthorized");
+  try {
+    const perIp = await rateLimit(`tfnsw:ip:${clientIp(req)}`, PER_IP_PER_MINUTE, 60_000);
+    if (!perIp.allowed) return deny(429, "rate_limited", { "Retry-After": String(perIp.retryAfterSeconds) });
+    const global = await rateLimit("tfnsw:global", GLOBAL_PER_MINUTE, 60_000);
+    if (!global.allowed) return deny(429, "busy", { "Retry-After": String(global.retryAfterSeconds) });
+  } catch (err) {
+    console.error("tfnsw-proxy rate limit unavailable", err);
+    return deny(503, "rate_limit_unavailable");
   }
 
   const isStopSearch = new URL(req.url).searchParams.get("action") ===
@@ -289,10 +319,12 @@ Deno.serve(async (req) => {
     const apiKey = getEnvOrThrow("TFNSW_API_KEY");
     const url = new URL(req.url);
     if (isStopSearch) {
+      const query = url.searchParams.get("q") ?? "";
+      if (!isValidShortText(query)) return deny(400, "invalid_query");
       const stops = await searchStops({
         apiKey,
         mode: normalizeMode(url.searchParams.get("mode")),
-        query: url.searchParams.get("q") ?? "",
+        query,
       });
       return new Response(JSON.stringify(stops), {
         headers: {
@@ -308,13 +340,22 @@ Deno.serve(async (req) => {
     const favoriteRoute = (url.searchParams.get("route") ?? "").trim()
       .toLowerCase();
     const preferredStopId = (url.searchParams.get("stopId") ?? "").trim();
-    const latitude = Number(url.searchParams.get("lat"));
-    const longitude = Number(url.searchParams.get("lng"));
+    if (preferredStopId && !isValidStopId(preferredStopId)) return deny(400, "invalid_stop");
+    if (!isValidShortText(favoriteRoute, 40) || !isValidShortText(favoriteDirection, 40)) {
+      return deny(400, "invalid_filter");
+    }
+    // Only use coordinates when both are supplied and valid (Number(null) is 0,
+    // which used to send lookups for 0,0).
+    const latRaw = url.searchParams.get("lat");
+    const lngRaw = url.searchParams.get("lng");
+    const latitude = Number(latRaw);
+    const longitude = Number(lngRaw);
+    const hasLocation = latRaw !== null && lngRaw !== null && latRaw !== "" && lngRaw !== "";
+    if (hasLocation && !isValidLatLng(latitude, longitude)) return deny(400, "invalid_location");
 
-    const stopIdFromLocation =
-      Number.isFinite(latitude) && Number.isFinite(longitude)
-        ? await resolveNearestStopId({ apiKey, latitude, longitude })
-        : null;
+    const stopIdFromLocation = hasLocation
+      ? await resolveNearestStopId({ apiKey, latitude, longitude })
+      : null;
     // Default stop: Macquarie University Station (TfNSW id 211310). The old
     // fallback "10101403" returns zero metro departures from departure_mon,
     // so users with no preferred stop (and no usable geolocation — the common
