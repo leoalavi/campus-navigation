@@ -103,3 +103,14 @@ function normaliseIpOrThrow(v: string): string {
   if (n === null) throw new Error(`not an ip: ${v}`);
   return n;
 }
+
+Deno.test("keys the apps were built with are accepted through PUBLIC_CLIENT_KEYS", () => {
+  const keys = projectKeys({
+    get: (n: string) =>
+      ({ SUPABASE_ANON_KEY: "injected", PUBLIC_CLIENT_KEYS: " app-key , ,other" } as Record<string, string>)[n],
+  });
+  assertEquals(keys, ["injected", "app-key", "other"]);
+  const req = (apikey: string) => new Request("https://x.test", { headers: { apikey } });
+  assertEquals(hasProjectKey(req("app-key"), keys), true);
+  assertEquals(hasProjectKey(req("stranger"), keys), false);
+});

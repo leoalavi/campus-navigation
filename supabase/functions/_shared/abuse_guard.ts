@@ -109,6 +109,11 @@ export function projectKeys(env: Env = Deno.env): string[] {
   }
   const anon = env.get("SUPABASE_ANON_KEY");
   if (anon) keys.push(anon);
+  // The anon key injected here is not always the one the apps were built with,
+  // so those are listed explicitly (public values, comma-separated).
+  for (const k of (env.get("PUBLIC_CLIENT_KEYS") ?? "").split(",")) {
+    if (k.trim()) keys.push(k.trim());
+  }
   return keys;
 }
 
