@@ -14,7 +14,7 @@ import 'package:flutter/foundation.dart';
 /// Usage (release / CI):
 ///   flutter run --release \
 ///     --dart-define=SUPABASE_URL=https://xxx.supabase.co \
-///     --dart-define=SUPABASE_ANON_KEY=eyJ... \
+///     --dart-define=SUPABASE_ANON_KEY=sb_publishable_... \
 ///     --dart-define=GOOGLE_MAPS_API_KEY=AIza... \
 ///     --dart-define=APP_ENV=production
 class EnvConfig {
@@ -43,15 +43,12 @@ class EnvConfig {
 
   // ── Hardcoded debug-only fallbacks ──────────────────────────────────────
   // These are intentionally committed so that a plain `flutter run` just
-  // works for local development.  The anon key is a *public* key gated by
+  // works for local development.  The publishable key is *public*, gated by
   // Row-Level Security – not a secret.
   static const String _fallbackSupabaseUrl =
       'https://cxsqlgvbwtevkkljzolg.supabase.co';
   static const String _fallbackSupabaseAnonKey =
-      'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.'
-      'eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN4c3FsZ3Zid3RldmtrbGp6b2xnIiwi'
-      'cm9sZSI6ImFub24iLCJpYXQiOjE3NjcwMjkwNTEsImV4cCI6MjA4MjYwNTA1MX0.'
-      '5OXdkYfflYE27WRhw2PKf-up3UYctGKn3w2RQbTZrWw';
+      'sb_publishable_os0VHJzmQxwT7BflKMNKAw_twigyYJa';
 
   /// Supabase project URL. Falls back to dev env var → hardcoded fallback in debug mode.
   static String get supabaseUrl {

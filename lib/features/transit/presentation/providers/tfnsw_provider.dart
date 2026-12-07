@@ -130,9 +130,8 @@ final tfnswStopSearchProvider = FutureProvider.autoDispose
       );
     });
 
-/// Edge Functions with JWT verification enabled still require an
-/// `Authorization` header for an anonymous client. Campus Navigation has no
-/// account flow, so the public anon JWT is the correct fallback token.
+/// tfnsw-proxy accepts the project's public key in either header. Campus
+/// Navigation has no account flow, so that key is also the fallback token.
 ///
 /// Keeping this in one helper prevents stop search and departures from
 /// drifting apart again and makes the anonymous request contract testable.
