@@ -1,14 +1,10 @@
 /// Edge Function: maps-routes
 /// Shared campus/google routing proxy for the Flutter dual-map client.
-/// Supports anon access with IP-based throttling and upgrades to user-based
-/// throttling when a valid Supabase access token is present.
+/// The app has no accounts: requests need a project key and are limited per
+/// address and per network, and Google-backed routes have a daily ceiling.
 
-import {
-  createClient,
-  type User,
-} from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
-import { serviceKey } from "../_shared/service_key.ts";
+import { dailyCap, guardPublicRequest, rateLimit } from "../_shared/abuse_guard.ts";
 
 const GOOGLE_ROUTES_URL =
   "https://routes.googleapis.com/directions/v2:computeRoutes";
@@ -17,8 +13,12 @@ const TFNSW_TRIP_PLANNER_URL = "https://api.transport.nsw.gov.au/v1/tp/trip";
 // serves openrouteservice from api.heigit.org with the same API keys.
 const ORS_BASE_URL = Deno.env.get("ORS_BASE_URL") ??
   "https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson";
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 60;
+const PER_IP_PER_MINUTE = 30;
+const PER_NETWORK_PER_MINUTE = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+// Google Routes is billable: at most this many Google-backed requests a day
+// across all users (override with ROUTES_DAILY_CAP; 0 turns them off).
+const DEFAULT_GOOGLE_DAILY_CAP = 200;
 const GOOGLE_ROUTES_FIELD_MASK = [
   "routes.distanceMeters",
   "routes.duration",
@@ -118,47 +118,6 @@ function getAllowedWebOrigins(): string[] {
     .filter((origin) => origin.length > 0);
 }
 
-function getAdminClient() {
-  return createClient(
-    requireEnv("SUPABASE_URL"),
-    serviceKey(),
-  );
-}
-
-// Rate-limit identity for signed-out callers. The *first* X-Forwarded-For
-// entry (and X-Real-IP) can be set by the client, so rotating it would give
-// every request a fresh bucket. cf-connecting-ip is written by the Cloudflare
-// edge in front of Supabase and replaces any client-sent value; failing that,
-// the last X-Forwarded-For hop is the one the nearest proxy appended.
-function getClientIp(req: Request): string {
-  const edgeIp = req.headers.get("cf-connecting-ip")?.trim();
-  if (edgeIp) return edgeIp;
-
-  const hops = (req.headers.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((hop) => hop.trim())
-    .filter((hop) => hop.length > 0);
-  return hops.at(-1) ?? "unknown";
-}
-
-async function maybeUser(
-  req: Request,
-  supabase = getAdminClient(),
-): Promise<User | null> {
-  const authHeader = req.headers.get("authorization");
-  const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-  if (!token) {
-    return null;
-  }
-
-  const { data, error } = await supabase.auth.getUser(token);
-  if (error || !data.user) {
-    return null;
-  }
-
-  return data.user;
-}
-
 function parseRenderer(value: unknown): RouteRenderer {
   if (value === "campus" || value === "google") {
     return value;
@@ -204,59 +163,6 @@ function assertCampusTravelModeSupported(travelMode: string): void {
       "MODE_UNSUPPORTED",
     );
   }
-}
-
-async function enforceRateLimit(
-  identity: string,
-  supabase = getAdminClient(),
-) {
-  const key = `maps-routes:${identity}`;
-  const nowMs = Date.now();
-
-  const { data: existing, error: selectError } = await supabase
-    .from("rate_limits")
-    .select("key,count,reset_time_ms,created_at")
-    .eq("key", key)
-    .maybeSingle();
-
-  if (selectError) {
-    throw selectError;
-  }
-
-  const resetTimeMs = Number(existing?.reset_time_ms ?? 0);
-  const activeWindow = existing && resetTimeMs > nowMs;
-  const currentCount = Number(existing?.count ?? 0);
-
-  if (activeWindow && currentCount >= RATE_LIMIT_MAX_REQUESTS) {
-    const retryAfterMs = resetTimeMs - nowMs;
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil(retryAfterMs / 1000)),
-    };
-  }
-
-  const nextResetTimeMs = activeWindow
-    ? resetTimeMs
-    : nowMs + RATE_LIMIT_WINDOW_MS;
-  const nextCount = activeWindow ? currentCount + 1 : 1;
-  const timestamp = new Date(nowMs).toISOString();
-
-  const { error: upsertError } = await supabase.from("rate_limits").upsert(
-    {
-      key,
-      count: nextCount,
-      reset_time_ms: nextResetTimeMs,
-      created_at: existing?.created_at ?? timestamp,
-      updated_at: timestamp,
-    },
-    { onConflict: "key" },
-  );
-
-  if (upsertError) {
-    throw upsertError;
-  }
-
-  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function parseDurationSeconds(value: unknown): number {
@@ -583,6 +489,14 @@ async function fetchGoogleRoute(
   languageCode: string,
 ): Promise<NormalizedRoute> {
   const apiKey = requireEnv("GOOGLE_ROUTES_API_KEY");
+  const budget = await rateLimit(
+    "maps-routes:google:daily",
+    dailyCap(Deno.env.get("ROUTES_DAILY_CAP"), DEFAULT_GOOGLE_DAILY_CAP),
+    DAY_MS,
+  );
+  if (!budget.allowed) {
+    throw routingError("Routing is at its daily limit", 503, "ROUTING_UPSTREAM");
+  }
   const body: Record<string, unknown> = {
     origin: {
       location: {
@@ -749,23 +663,22 @@ Deno.serve(async (req) => {
   if (cors) return cors;
 
   try {
-    const user = await maybeUser(req);
-    const identity = user != null
-      ? `user:${user.id}`
-      : `ip:${getClientIp(req)}`;
-    const rateLimit = await enforceRateLimit(identity);
-    if (!rateLimit.allowed) {
+    const denied = await guardPublicRequest(req, {
+      name: "maps-routes",
+      perIp: PER_IP_PER_MINUTE,
+      perNetwork: PER_NETWORK_PER_MINUTE,
+    });
+    if (denied) {
       return new Response(
-        JSON.stringify({
-          error: "Rate limit exceeded",
-          retryAfterSeconds: rateLimit.retryAfterSeconds,
-        }),
+        JSON.stringify({ error: denied.error, retryAfterSeconds: denied.retryAfterSeconds }),
         {
-          status: 429,
+          status: denied.status,
           headers: {
             ...jsonCorsHeaders(req, { allowedOrigins }),
             "Content-Type": "application/json",
-            "Retry-After": String(rateLimit.retryAfterSeconds),
+            ...(denied.retryAfterSeconds
+              ? { "Retry-After": String(denied.retryAfterSeconds) }
+              : {}),
           },
         },
       );

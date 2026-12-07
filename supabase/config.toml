@@ -49,6 +49,10 @@ secret = "env(GOOGLE_CLIENT_SECRET)"
 [functions.maps-routes]
 verify_jwt = false
 
+# No accounts in the app: these check a project key and rate-limit themselves.
+[functions.maps-places]
+verify_jwt = false
+
 [functions.tfnsw-proxy]
 verify_jwt = false
 

@@ -1,7 +1,7 @@
 import { assert, assertEquals, assertFalse, assertRejects } from "jsr:@std/assert@1";
 import {
   clientIp, hasProjectKey, isIp, isValidLatLng, isValidShortText, isValidStopId, normaliseIp, subnetKey,
-  projectKeys, rateLimit, type RpcFn,
+  projectKeys, rateLimit, guardPublicRequest, dailyCap, type RpcFn,
 } from "./abuse_guard.ts";
 
 const env = (vars: Record<string, string>) => ({ get: (k: string) => vars[k] });
@@ -113,4 +113,29 @@ Deno.test("keys the apps were built with are accepted through PUBLIC_CLIENT_KEYS
   const req = (apikey: string) => new Request("https://x.test", { headers: { apikey } });
   assertEquals(hasProjectKey(req("app-key"), keys), true);
   assertEquals(hasProjectKey(req("stranger"), keys), false);
+});
+
+Deno.test("guardPublicRequest: key first, then address, then network, failing closed", async () => {
+  const seen: string[] = [];
+  const rpc = (counts: Record<string, number>): RpcFn => (_n, a) => {
+    const key = String(a.rl_key);
+    seen.push(key);
+    const count = Object.entries(counts).find(([k]) => key.includes(k))?.[1] ?? 1;
+    return Promise.resolve({ data: [{ count, reset_time_ms: Date.now() + 5000 }], error: null });
+  };
+  const req = (apikey: string) =>
+    new Request("https://x.test", { headers: { apikey, "cf-connecting-ip": "198.51.100.7" } });
+  const opts = { name: "f", perIp: 5, perNetwork: 10, keys: ["k"] };
+  assertEquals((await guardPublicRequest(req("no"), { ...opts, rpc: rpc({}) }))?.status, 401);
+  assertEquals(seen.length, 0);
+  assertEquals(await guardPublicRequest(req("k"), { ...opts, rpc: rpc({}) }), null);
+  assertEquals(seen, ["f:ip:198.51.100.7", "f:net:198.51.100.0/24"]);
+  assertEquals((await guardPublicRequest(req("k"), { ...opts, rpc: rpc({ ":ip:": 6 }) }))?.status, 429);
+  assertEquals((await guardPublicRequest(req("k"), { ...opts, rpc: rpc({ ":net:": 11 }) }))?.status, 429);
+  const broken: RpcFn = () => Promise.resolve({ data: null, error: { message: "down" } });
+  assertEquals((await guardPublicRequest(req("k"), { ...opts, rpc: broken }))?.status, 503);
+});
+
+Deno.test("dailyCap uses the default when unset and zero when invalid", () => {
+  assertEquals([undefined, "", "0", "25", "-1", "abc"].map((v) => dailyCap(v, 300)), [300, 300, 0, 25, 0, 0]);
 });

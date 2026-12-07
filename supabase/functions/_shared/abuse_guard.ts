@@ -165,6 +165,44 @@ export async function rateLimit(
   };
 }
 
+export type GuardDenial = { status: number; error: string; retryAfterSeconds?: number };
+
+/// The standard checks for a public function: project key, then per-address and
+/// per-network limits. Returns null when the request may go ahead. Fails closed.
+export async function guardPublicRequest(
+  req: Request,
+  opts: { name: string; perIp: number; perNetwork: number; keys?: readonly string[]; rpc?: RpcFn },
+): Promise<GuardDenial | null> {
+  if (!hasProjectKey(req, opts.keys ?? projectKeys())) return { status: 401, error: "unauthorized" };
+  try {
+    const rpc = opts.rpc ?? defaultRpc();
+    const ip = clientIp(req);
+    for (
+      const [key, max] of [
+        [`${opts.name}:ip:${ip}`, opts.perIp],
+        [`${opts.name}:net:${subnetKey(ip)}`, opts.perNetwork],
+      ] as const
+    ) {
+      const r = await rateLimit(key, max, 60_000, rpc);
+      if (!r.allowed) {
+        return { status: 429, error: "rate_limited", retryAfterSeconds: r.retryAfterSeconds };
+      }
+    }
+    return null;
+  } catch (err) {
+    console.error(`${opts.name} rate limiter unavailable`, err);
+    return { status: 503, error: "unavailable" };
+  }
+}
+
+/// Daily ceiling for paid upstream calls, from an env var or a default. Zero
+/// or an invalid value means none are allowed.
+export function dailyCap(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
 // ── Input validation ────────────────────────────────────────────────────────
 export const isValidStopId = (v: string) => /^[0-9A-Za-z:_-]{1,24}$/.test(v);
 export const isValidLatLng = (lat: number, lng: number) =>

@@ -12,9 +12,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { handleCors, jsonCorsHeaders } from "../_shared/cors.ts";
 import { serviceKey } from "../_shared/service_key.ts";
+import { dailyCap, guardPublicRequest, rateLimit } from "../_shared/abuse_guard.ts";
 
-const RATE_LIMIT_WINDOW_MS = 60_000;
-const RATE_LIMIT_MAX_REQUESTS = 30;
+const PER_IP_PER_MINUTE = 30;
+const PER_NETWORK_PER_MINUTE = 120;
+const DAY_MS = 24 * 60 * 60 * 1000;
+const DEFAULT_DAILY_CAP = 100;
 const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 
 type CachePayload = {
@@ -39,72 +42,11 @@ function getAdminClient() {
   );
 }
 
-// Rate-limit identity. The first X-Forwarded-For entry and X-Real-IP can be
-// set by the client, so they must not decide the bucket. cf-connecting-ip is
-// written by the Cloudflare edge in front of Supabase; failing that, use the
-// last X-Forwarded-For hop (the one the nearest proxy appended). Same rule as
-// maps-routes.
-function getClientIp(req: Request): string {
-  const edgeIp = req.headers.get("cf-connecting-ip")?.trim();
-  if (edgeIp) return edgeIp;
-
-  const hops = (req.headers.get("x-forwarded-for") ?? "")
-    .split(",")
-    .map((hop) => hop.trim())
-    .filter((hop) => hop.length > 0);
-  return hops.at(-1) ?? "unknown";
-}
-
 function getAllowedWebOrigins(): string[] {
   return (Deno.env.get("ALLOWED_WEB_ORIGINS") ?? "")
     .split(",")
     .map((origin) => origin.trim())
     .filter((origin) => origin.length > 0);
-}
-
-async function enforceRateLimit(identity: string) {
-  const supabase = getAdminClient();
-  const key = `maps-places:${identity}`;
-  const nowMs = Date.now();
-
-  const { data: existing, error: selectError } = await supabase
-    .from("rate_limits")
-    .select("key,count,reset_time_ms,created_at")
-    .eq("key", key)
-    .maybeSingle();
-
-  if (selectError) {
-    throw selectError;
-  }
-
-  const resetTimeMs = Number(existing?.reset_time_ms ?? 0);
-  const activeWindow = existing && resetTimeMs > nowMs;
-  const currentCount = Number(existing?.count ?? 0);
-
-  if (activeWindow && currentCount >= RATE_LIMIT_MAX_REQUESTS) {
-    return {
-      allowed: false,
-      retryAfterSeconds: Math.max(1, Math.ceil((resetTimeMs - nowMs) / 1000)),
-    };
-  }
-
-  const timestamp = new Date(nowMs).toISOString();
-  const { error: upsertError } = await supabase.from("rate_limits").upsert(
-    {
-      key,
-      count: activeWindow ? currentCount + 1 : 1,
-      reset_time_ms: activeWindow ? resetTimeMs : nowMs + RATE_LIMIT_WINDOW_MS,
-      created_at: existing?.created_at ?? timestamp,
-      updated_at: timestamp,
-    },
-    { onConflict: "key" },
-  );
-
-  if (upsertError) {
-    throw upsertError;
-  }
-
-  return { allowed: true, retryAfterSeconds: 0 };
 }
 
 function normalizeCacheKey(
@@ -163,45 +105,45 @@ Deno.serve(async (req) => {
   const cors = handleCors(req, { allowedOrigins });
   if (cors) return cors;
 
+  const reply = (body: unknown, status = 200, extra: Record<string, string> = {}) =>
+    new Response(JSON.stringify(body), {
+      status,
+      headers: {
+        ...jsonCorsHeaders(req, { allowedOrigins }),
+        "Content-Type": "application/json",
+        ...extra,
+      },
+    });
+
+  const denied = await guardPublicRequest(req, {
+    name: "maps-places",
+    perIp: PER_IP_PER_MINUTE,
+    perNetwork: PER_NETWORK_PER_MINUTE,
+  });
+  if (denied) {
+    return reply(
+      { error: denied.error },
+      denied.status,
+      denied.retryAfterSeconds ? { "Retry-After": String(denied.retryAfterSeconds) } : {},
+    );
+  }
+
+  // Google Places is billable, so it stays off unless explicitly enabled. The
+  // app shows campus results only when it gets no suggestions.
+  if (Deno.env.get("PLACES_SEARCH_ENABLED") !== "true") {
+    return reply({ suggestions: [] });
+  }
+
   try {
     const apiKey = Deno.env.get("GOOGLE_ROUTES_API_KEY");
     if (!apiKey) {
-      return new Response(
-        JSON.stringify(
-          { error: "Google Places API key is not configured" },
-        ),
-        {
-          status: 503,
-          headers: {
-            ...jsonCorsHeaders(req, { allowedOrigins }),
-            "Content-Type": "application/json",
-          },
-        },
-      );
-    }
-
-    const rateLimit = await enforceRateLimit(`ip:${getClientIp(req)}`);
-    if (!rateLimit.allowed) {
-      return new Response(
-        JSON.stringify({
-          error: "Rate limit exceeded",
-          retryAfterSeconds: rateLimit.retryAfterSeconds,
-        }),
-        {
-          status: 429,
-          headers: {
-            ...jsonCorsHeaders(req, { allowedOrigins }),
-            "Content-Type": "application/json",
-            "Retry-After": String(rateLimit.retryAfterSeconds),
-          },
-        },
-      );
+      return reply({ error: "Google Places API key is not configured" }, 503);
     }
 
     const body = await req.json();
     const query = typeof body.query === "string" ? body.query.trim() : "";
 
-    if (query.length < 2) {
+    if (query.length < 2 || query.length > 100) {
       return new Response(JSON.stringify({ suggestions: [] }), {
         headers: {
           ...jsonCorsHeaders(req, { allowedOrigins }),
@@ -229,6 +171,13 @@ Deno.serve(async (req) => {
         },
       });
     }
+
+    const budget = await rateLimit(
+      "maps-places:google:daily",
+      dailyCap(Deno.env.get("PLACES_DAILY_CAP"), DEFAULT_DAILY_CAP),
+      DAY_MS,
+    );
+    if (!budget.allowed) return reply({ suggestions: [] });
 
     const requestBody: Record<string, unknown> = {
       input: query,
