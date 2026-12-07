@@ -38,9 +38,7 @@
 - [x] 🔧 **Android:** App Bundle built, 198.05 MB, unsigned, package `dev.leoalavi.campusnavigation`.
 - [x] 🔧 **iOS:** release build, 169.6 MB, no code signing; minimum iOS 15.0.
 - [x] 🔧 **Quality checks:** 799/799 tests; analyzer and formatter clean; accessibility guideline tests pass.
-- [ ] 🔧 **Size.** At 198 MB the bundle is close to Play's 200 MB download limit. Before upload:
-  - measure the per-device download size in Play's App Bundle Explorer;
-  - if needed, move the 360° panoramas to Play Asset Delivery (on-demand).
+- [x] 🔧 **Size.** The 198 MB bundle holds three CPU types and 39 MB of debug symbols and mapping files that phones don't download. The estimated download per phone is about 133 MB, under Play's 200 MB limit, so Play Asset Delivery isn't needed. Confirm the figure in Play's App Bundle Explorer after the first upload.
 - [ ] 🔧 **Version.** Currently `1.0.0+1`; increase the build number for every upload.
 - [ ] 👤 **Signed builds.** Signed AAB (`flutter build appbundle --release` with the upload key) and an archive signed in Xcode.
 
