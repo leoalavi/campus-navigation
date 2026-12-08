@@ -40,7 +40,7 @@
 - [x] 🔧 **Quality checks:** 799/799 tests; analyzer and formatter clean; accessibility guideline tests pass.
 - [x] 🔧 **Size.** The 198 MB bundle holds three CPU types and 39 MB of debug symbols and mapping files that phones don't download. The estimated download per phone is about 133 MB, under Play's 200 MB limit, so Play Asset Delivery isn't needed. Confirm the figure in Play's App Bundle Explorer after the first upload.
 - [ ] 🔧 **Version.** Currently `1.0.0+1`; increase the build number for every upload.
-- [ ] 👤 **Signed builds.** Signed AAB (`flutter build appbundle --release` with the upload key) and an archive signed in Xcode.
+- [ ] 👤 **Signed builds.** Signed AAB (`./scripts/build_release.sh android` with the upload key). For iOS, run `./scripts/build_release.sh ios`, then archive and sign in Xcode.
 
 ## 4. Store listing (drafts in `STORE_LISTING.md`)
 
@@ -102,7 +102,7 @@ See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
 | Analyzer and tests | Clean; 806 of 806 tests pass |
 | Android App Bundle | Builds (198.1 MB, unsigned), `dev.leoalavi.campusnavigation`, 1.0.0 (1) |
 | iOS release | Builds (169.5 MB, no code signing), same ID, minimum iOS 15.0 |
-| Keys inside the app | Publishable Supabase key only; no `.env` or secrets file in the bundle |
+| Keys inside the app | Supabase URL and publishable key, checked by `scripts/build_release.sh`; no secret key, legacy JWT or `.env`. The first build that day lacked these settings and would have opened to an error screen; both apps were rebuilt |
 | iOS privacy manifest | Location for app functionality, not linked, no tracking |
 | iOS export compliance | Declared: standard HTTPS only (`ITSAppUsesNonExemptEncryption` = false) |
 | Deep links | `mqnav://` and the printed-QR schemes. The `https://mqnavigation.app` links were **removed**: that domain isn't registered, so anyone could have bought it and received them |

@@ -52,8 +52,11 @@ Any one of these works (first match wins, per value):
 Then build:
 
 ```bash
-flutter build appbundle --release
+./scripts/build_release.sh android
 ```
+
+Don't run `flutter build appbundle --release` on its own: it leaves out the
+Supabase settings, so the app opens to an error screen.
 
 ## What the build does
 
