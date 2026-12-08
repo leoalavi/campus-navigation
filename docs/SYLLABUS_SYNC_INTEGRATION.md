@@ -1,5 +1,7 @@
 # Syllabus Sync ↔ Campus Navigation integration contract
 
+> December 2026: the app no longer handles `https://mqnavigation.app` links (that domain isn't ours). Only the custom schemes work.
+
 Campus Navigation is primarily the **Android + iOS** navigation app in the Syllabus Sync
 ecosystem. This repository also has a web build target, tested in CI but not
 deployed. The deep-link contract below is implemented in this Flutter repository;

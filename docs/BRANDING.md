@@ -1,5 +1,7 @@
 # Brand independence — what was removed, what intentionally stays
 
+> December 2026: the app no longer handles `https://mqnavigation.app` links (that domain isn't ours). Only the custom schemes work.
+
 Campus Navigation is developed independently by **Leo Alavi and Mohammad Raouf
 Abedini**. Public app distribution is pending permission for the underlying
 Macquarie University map assets. It must never present itself as a university-owned,

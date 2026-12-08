@@ -474,3 +474,7 @@ Fresh iOS and Android simulator/emulator builds were partially exercised on
 The web target is maintained and tested in CI but is not currently deployed.
 
 </div>
+
+## Running and releasing
+
+The handover guide for all three products is in Syllabus Sync: [docs/HANDOVER.md](https://github.com/leoalavi/syllabus-sync/blob/main/docs/HANDOVER.md).

@@ -1,5 +1,7 @@
 # Route Matrix — Flutter Routes
 
+> December 2026: the app no longer handles `https://mqnavigation.app` links (that domain isn't ours). Only the custom schemes work.
+
 Checked against `lib/app/router/app_router.dart` and `route_names.dart` on 4 November 2026. Route registration does not by itself prove that external links work on a device.
 
 | Flutter path | Route name | Purpose |

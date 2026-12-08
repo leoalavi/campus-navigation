@@ -1,5 +1,7 @@
 # Security Posture
 
+> December 2026: the app no longer handles `https://mqnavigation.app` links (that domain isn't ours). Only the custom schemes work.
+
 Reviewed against the current client and Edge Function source on 4 November 2026. This is a design inventory, not a certification or a claim that every production control has been penetration tested.
 
 ## Privacy by Design

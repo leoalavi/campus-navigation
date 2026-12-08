@@ -2,7 +2,7 @@
 
 **Status:** preparation only. Nothing has been submitted, and no store account, registration or external setting has been changed.
 
-**Blocked:** distribution waits on written Macquarie University confirmation (gate A in `Syllabus-Sync/docs/release-checklist.md`).
+**Blocked:** distribution waits on written Macquarie University confirmation (`Syllabus-Sync/docs/HANDOVER.md`, the guide to all three products).
 
 | Owner | Meaning |
 |---|---|
@@ -77,14 +77,16 @@
 
 ## 6. Pre-submission testing (needs real devices)
 
-See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
+On one Android phone and one iPhone:
 
-- install over old builds;
-- location and arrival detection;
-- QR scanning;
-- legal links in two languages;
-- TalkBack and VoiceOver;
-- download size.
+- [ ] 👤 **Location:** allow it while using the app. Walking directions work, arrival is noticed, and nothing runs in the background. Refuse it: the app still works.
+- [ ] 👤 **Maps and transport:** the Google map loads (OpenStreetMap, with credit, if the Maps key isn't restricted to this app yet), and departures appear.
+- [ ] 👤 **Offline:** in flight mode the app opens and explains what's unavailable.
+- [ ] 👤 **QR scanner** reads a campus code. A `mqnav://open` link opens the app.
+- [ ] 👤 **Reminders:** one arrives on time, and again after a restart.
+- [ ] 👤 **Settings → About:** privacy policy, terms and licences open, in English and one other language.
+- [ ] 👤 **TalkBack and VoiceOver** on onboarding, search and settings.
+- [ ] 👤 **Old test builds:** uninstall any earlier APK; the new one installs beside it.
 
 **Then:**
 
@@ -92,7 +94,7 @@ See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
 
 ## 7. Submission (each needs your explicit approval)
 
-- [ ] 👤 **Google Play:** upload to internal testing, then closed testing, then production.
+- [ ] 👤 **Google Play:** newer personal developer accounts must first run a closed test (12 testers for 14 days when last known; check Play Console). Finding testers means widening access, so get the University's agreement first. Upload to internal testing, then closed testing, then production.
 - [ ] 👤 **App Store:** TestFlight, then App Review, then release. Choose manual release.
 
 ## 8. Release-candidate check, 8 December 2026
@@ -105,6 +107,7 @@ See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
 | Keys inside the app | Supabase URL and publishable key, checked by `scripts/build_release.sh`; no secret key, legacy JWT or `.env`. The first build that day lacked these settings and would have opened to an error screen; both apps were rebuilt |
 | iOS privacy manifest | Location for app functionality, not linked, no tracking |
 | iOS export compliance | Declared: standard HTTPS only (`ITSAppUsesNonExemptEncryption` = false) |
+| Android target | SDK 36, minimum 24; all 64-bit libraries support 16 KB memory pages |
 | Deep links | `mqnav://` and the printed-QR schemes. The `https://mqnavigation.app` links were **removed**: that domain isn't registered, so anyone could have bought it and received them |
 
 **Can't be checked without you:** signed builds, the Maps key restriction (needs your signing fingerprints), and everything in section 6, which needs real phones.

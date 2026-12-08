@@ -2,7 +2,7 @@
 
 **Change:** `io.mqnavigation.mq_navigation` → `dev.leoalavi.campusnavigation`, the same as the iOS bundle ID. The code namespace and `MainActivity` package moved with it.
 
-**Status:** prepared locally, uncommitted. No store or external configuration has been changed.
+**Status: done** (the ID is in the code). This is a record of November 2026. The `https://mqnavigation.app` links it mentions have since been removed. What's left to do is in `STORE_SUBMISSION_CHECKLIST.md`.
 
 ## What was checked (30 Nov 2026)
 
