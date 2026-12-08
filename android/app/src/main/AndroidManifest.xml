@@ -61,16 +61,9 @@
                 <category android:name="android.intent.category.BROWSABLE"/>
                 <data android:scheme="mqnav" android:host="open"/>
             </intent-filter>
-            <!-- Same payload over https. Only routes to the app once
-                 https://mqnavigation.app/.well-known/assetlinks.json is served
-                 with this app's signing-certificate fingerprint; until then
-                 Android opens it in a browser, so treat it as an enhancement. -->
-            <intent-filter android:autoVerify="true">
-                <action android:name="android.intent.action.VIEW"/>
-                <category android:name="android.intent.category.DEFAULT"/>
-                <category android:name="android.intent.category.BROWSABLE"/>
-                <data android:scheme="https" android:host="mqnavigation.app" android:path="/open"/>
-            </intent-filter>
+            <!-- No https App Link: mqnavigation.app is not registered, so
+                 anyone could buy it and receive these links. Add one only for
+                 a domain we own. -->
         </activity>
         <!-- Filled from build.gradle.kts (secrets.properties / .env / env var).
              Empty when no key is supplied; the Dart gate then keeps the

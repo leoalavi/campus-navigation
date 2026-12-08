@@ -94,3 +94,17 @@ See `Syllabus-Sync/docs/release-checklist.md` section F, Campus Navigation:
 
 - [ ] 👤 **Google Play:** upload to internal testing, then closed testing, then production.
 - [ ] 👤 **App Store:** TestFlight, then App Review, then release. Choose manual release.
+
+## 8. Release-candidate check, 8 December 2026
+
+| Check | Result |
+|---|---|
+| Analyzer and tests | Clean; 806 of 806 tests pass |
+| Android App Bundle | Builds (198.1 MB, unsigned), `dev.leoalavi.campusnavigation`, 1.0.0 (1) |
+| iOS release | Builds (169.5 MB, no code signing), same ID, minimum iOS 15.0 |
+| Keys inside the app | Publishable Supabase key only; no `.env` or secrets file in the bundle |
+| iOS privacy manifest | Location for app functionality, not linked, no tracking |
+| iOS export compliance | Declared: standard HTTPS only (`ITSAppUsesNonExemptEncryption` = false) |
+| Deep links | `mqnav://` and the printed-QR schemes. The `https://mqnavigation.app` links were **removed**: that domain isn't registered, so anyone could have bought it and received them |
+
+**Can't be checked without you:** signed builds, the Maps key restriction (needs your signing fingerprints), and everything in section 6, which needs real phones.
