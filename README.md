@@ -7,7 +7,7 @@
 ![License: MIT](https://img.shields.io/badge/License-MIT-f59e0b?style=for-the-badge)
 ![Flutter](https://img.shields.io/badge/Flutter_3.44-02569B?style=for-the-badge&logo=flutter&logoColor=white)
 ![Dart](https://img.shields.io/badge/Dart_3.11+-0175C2?style=for-the-badge&logo=dart&logoColor=white)
-![Riverpod](https://img.shields.io/badge/Riverpod_3.2-7C3AED?style=for-the-badge)
+![Riverpod](https://img.shields.io/badge/Riverpod_3.3-7C3AED?style=for-the-badge)
 ![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=for-the-badge&logo=supabase&logoColor=white)
 ![Google Maps](https://img.shields.io/badge/Google_Maps-4285F4?style=for-the-badge&logo=googlemaps&logoColor=white)
 ![Tests](https://img.shields.io/badge/Tests-Flutter_Test-6E9F18?style=for-the-badge)
@@ -27,7 +27,7 @@ Campus Navigation is a Flutter-based campus wayfinding companion for the [Syllab
 
 Campus Navigation is an **independent product developed and maintained by Leo Alavi and Raouf Abedini**. It is **not affiliated with, endorsed by, or published by any university** — it displays real-world campus place names the way any map app does. The illustrated base map and its overlays are Macquarie University's published campus maps, used pending the University's guidance. Leo and Raouf developed the app, map calibration, search and route presentation; the provenance and use permissions for individual photographs and some source data require separate review. It is intended as a mobile campus-wayfinding companion for the broader Syllabus Sync student platform — supporting everyday campus discovery, student onboarding, and Open Day-style visitor use cases along the way.
 
-**Status, 4 November 2026:** [CI run 41801652455](https://github.com/leoalavi/campus-navigation/actions/runs/41801652455) passed all six jobs. Fresh iOS and Android simulator/emulator builds were partially exercised; full feature and physical-device verification remains outstanding. The production `maps-routes` function remains at version 21 (`verify_jwt=false`); a proposed rate-limit revision was held pending verification of client-IP headers. No public app release or University map permission is claimed.
+**Status, December 2026: In Development — Public Release Pending.** The latest [CI run](https://github.com/leoalavi/campus-navigation/actions/runs/48077829951) (8 December 2026) passed all six jobs, including 806 tests and the Android, iOS and web builds. iOS simulator and Android emulator builds were partially exercised on 4 November 2026; physical-device and full feature checks remain outstanding. Release waits on the University's written position on maps and content.
 
 **[📖 Project Origin & Academic Context](#-project-origin--academic-context)** &nbsp;·&nbsp; **[📸 Screenshots](#screenshots)** &nbsp;·&nbsp; **[🏗️ Architecture](docs/ARCHITECTURE.md)** &nbsp;·&nbsp; **[🔐 Security Posture](docs/SECURITY_POSTURE.md)**
 
@@ -88,17 +88,16 @@ The intended integration point between the two products is a deep link handoff:
   - `?destination=<buildingId>` — focus the map on a known building, e.g. `?destination=E7A`
   - `?q=<search>` — filter the map by a free-text query, e.g. `?q=library`
   - `?lat=<double>&lng=<double>` — drop a "meet here" pin at coordinates
-- The same payload is accepted over two transports, both registered on Android (intent filters) and iOS (URL scheme + associated domains):
-  - `mqnav://open?...` — the primary handoff; works as soon as the app is installed.
-  - `https://mqnavigation.app/open?...` — an App Link / Universal Link that only routes to the app once `assetlinks.json` and `apple-app-site-association` are served from that domain. Until then it opens in the browser.
+- The payload is carried by the `mqnav://open?...` custom scheme, registered on Android and iOS. It works as soon as the app is installed.
+- `https://mqnavigation.app` links are **not** handled. That domain isn't registered to the project, so the app's support for it was removed in December 2026.
 - Unknown building ids are resolved through partner aliases, and anything still unrecognised opens the map as a search rather than failing silently.
 - The legacy `io.mqnavigation://meet?lat=...&lng=...` "meet here" link is still handled in [`lib/app/campus_navigation_app.dart`](lib/app/campus_navigation_app.dart) so links already shared keep working.
 
-**Still to do:** serving the well-known verification files on `mqnavigation.app` so the `https://` links open the app directly. The "app not installed" fallback (offering the store listings) lives on the Syllabus Sync side. Full details: [`docs/SYLLABUS_SYNC_INTEGRATION.md`](docs/SYLLABUS_SYNC_INTEGRATION.md).
+The "app not installed" fallback (offering the store listings) lives on the Syllabus Sync side and depends on a public release. The handoff is not yet enabled in production. Full details: [`docs/SYLLABUS_SYNC_INTEGRATION.md`](docs/SYLLABUS_SYNC_INTEGRATION.md).
 
 **Architecture at a glance:**
 
-```
+```text
 Syllabus Sync                          Campus Navigation
 ──────────────                         ─────────────
 academic planning                      receives deep link
@@ -183,8 +182,8 @@ graph TD
 | Layer | Technology |
 |-------|-----------|
 | **Framework** | Flutter 3.44 (pinned in CI) · Dart 3.11+ |
-| **State** | Riverpod 3.2 (Notifier / AsyncNotifier) |
-| **Routing** | GoRouter 17.1 (three visible tabs, optional Scan branch, standalone routes and `/open` deep-link route) |
+| **State** | Riverpod 3.3 (Notifier / AsyncNotifier) |
+| **Routing** | GoRouter 17.3 (three visible tabs, optional Scan branch, standalone routes and `/open` deep-link route) |
 | **Maps** | google_maps_flutter 2.15 / flutter_map 8.2 (dual renderer) |
 | **Backend** | Supabase (Postgres, RLS, Realtime, Deno Edge Functions) |
 | **Location** | geolocator 14 (raw GPS + last-known fallback, emulator mock rejection) |
@@ -192,7 +191,7 @@ graph TD
 | **Notifications** | Firebase Messaging + flutter_local_notifications 21 |
 | **i18n** | flutter_localizations + intl — 35 ARB locales, RTL for ar/fa/he/ur |
 | **Security** | flutter_secure_storage 10 (iOS Keychain / Android Keystore) |
-| **Deep linking** | app_links 7 (`mqnav://open`, `https://mqnavigation.app/open`, legacy `io.mqnavigation://meet`) |
+| **Deep linking** | app_links 7 (`mqnav://open`, legacy `io.mqnavigation://meet`) |
 
 ### Key Architectural Decisions
 
@@ -293,7 +292,7 @@ docs/                 Reference documents (architecture, security, inventories, 
 docs/mq-journey/      Archived MQ Journey docs (pre-merge README, report, architecture, changelog)
 tool/open_day_qr/     Generator/verifier for the signed Open Day QR print pack
 maestro/              Maestro end-to-end flows (scan → location card → map)
-screenshots/          Screen captures used in this README
+screenshots/          Historical May 2026 captures (not the current interface)
 scripts/              run.sh, check.sh (quality gate), sync_supabase_secrets.sh
 tools/                Data & localisation sync utilities (buildings, ARB files)
 ```
@@ -386,6 +385,7 @@ flutter run --dart-define-from-file=.env
 | Agent Rules & Changelog | [`AGENT.md`](AGENT.md) |
 | QR → Card → Stamp Pipeline | [`docs/qr-card-stamp-pipeline-architecture.md`](docs/qr-card-stamp-pipeline-architecture.md) |
 | Open Day QR Print QA | [`docs/print/open-day-qr-physical-qa.md`](docs/print/open-day-qr-physical-qa.md) |
+| Handover guide (all three products) | [`docs/HANDOVER.md` in Syllabus Sync](https://github.com/leoalavi/syllabus-sync/blob/main/docs/HANDOVER.md) |
 | MQ Journey Archive (pre-merge) | [`docs/mq-journey/`](docs/mq-journey/) |
 
 <br/>
@@ -412,7 +412,7 @@ The original project report — written to satisfy the unit's assignment brief (
 The developers' original source code is provided under the **MIT License**; see [`LICENSE`](LICENSE). The illustrated campus map and overlays are University material and are not ours to license. Permission for their independent public distribution remains pending.
 
 ### Roadmap
-- Serve `assetlinks.json` and `apple-app-site-association` on `mqnavigation.app` so `https://mqnavigation.app/open` links open the app directly.
+- Verified `https://` app links, which need a domain the project owns.
 - Shared campus location data contract between Campus Navigation and Syllabus Sync.
 - Better building metadata and indoor directions.
 - Offline campus map assets.
@@ -455,26 +455,12 @@ Built with the support of the open-source community. This project benefits from:
 > Now        : Mobile campus wayfinding layer for the Syllabus Sync ecosystem
 ```
 
-[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-EE4C2C?style=for-the-badge&logo=linkedin&logoColor=ffffff&labelColor=0f172a)](https://www.linkedin.com/in/leo-alavi/)
-[![GitHub](https://img.shields.io/badge/GitHub-Follow-F7931E?style=for-the-badge&logo=github&logoColor=ffffff&labelColor=0f172a)](https://github.com/leoalavi)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Connect-a6192e?style=for-the-badge&logo=linkedin&logoColor=ffffff&labelColor=0f172a)](https://www.linkedin.com/in/leo-alavi/)
+[![GitHub](https://img.shields.io/badge/GitHub-Follow-fbbf24?style=for-the-badge&logo=github&logoColor=ffffff&labelColor=0f172a)](https://github.com/leoalavi)
 [![Email](https://img.shields.io/badge/Email-Contact-f59e0b?style=for-the-badge&logo=gmail&logoColor=09090b&labelColor=0f172a)](mailto:leo@leoalavi.dev)
 
-</div>
+<br/>
 
----
-
-<div align="center">
-
-**Campus Navigation** — developed by Leo Alavi and Raouf Abedini.
-
-© 2026 Leo Alavi and Raouf Abedini. Not affiliated with, endorsed by, or published by any university.
-
-Fresh iOS and Android simulator/emulator builds were partially exercised on
-4 November 2026. Physical-device and full feature checks remain outstanding.
-The web target is maintained and tested in CI but is not currently deployed.
+_© 2026 Leo Alavi and Raouf Abedini. Campus Navigation is an independent product, not affiliated with, endorsed by, or published by any university._
 
 </div>
-
-## Running and releasing
-
-The handover guide for all three products is in Syllabus Sync: [docs/HANDOVER.md](https://github.com/leoalavi/syllabus-sync/blob/main/docs/HANDOVER.md).
